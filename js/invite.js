@@ -4,7 +4,8 @@
   "use strict";
 
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const THEMES = [["candy", "파스텔"], ["letter", "편지"], ["journal", "포토 저널"]];
+  const THEMES = [["candy", "파스텔"], ["letter", "편지"], ["journal", "포토 저널"],
+    ["celine", "숲속 초대장"], ["editorial", "매거진"], ["party", "밤의 파티"], ["usagi", "버터 노트"]];
   const GREETING = "서로 다른 길을 걸어온 두 사람이\n이제 같은 길을 함께 걸으려 합니다.\n귀한 걸음으로 축복해 주세요.";
   const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -14,6 +15,13 @@
   font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif}
 .inv.letter{--bg:#f0ebe2;--ink:#210c02;--sub:#6d5b4f;--accent:#c42121;--panel:#fbf8f2;--title:"AppleMyungjo","Nanum Myeongjo","Noto Serif KR",serif}
 .inv.journal{--bg:#f0f0f0;--ink:#303030;--sub:#6b6b6b;--accent:#303030;--panel:#fff;--title:"Nanum Myeongjo","AppleMyungjo","Noto Serif KR",serif}
+.inv.celine{--bg:#f3ece0;--ink:#173b22;--sub:#4f6a55;--accent:#173b22;--panel:#e9e0cf;--title:inherit}
+.inv.editorial{--bg:#fff;--ink:#111;--sub:#6b6b6b;--accent:#111;--panel:#f5f3ef;--title:"Nanum Myeongjo","AppleMyungjo","Noto Serif KR",serif}
+.inv.party{--bg:#1d1338;--ink:#f6efff;--sub:#c9b9ec;--accent:#ff9bd2;--panel:rgba(255,255,255,.08);--on:#1d1338;
+  background:radial-gradient(circle at 12% 8%,#ff9bd2 0 3px,transparent 4px),radial-gradient(circle at 82% 14%,#ffd36b 0 3px,transparent 4px),
+  radial-gradient(circle at 64% 4%,#8fd3ff 0 2px,transparent 3px),radial-gradient(circle at 30% 22%,#b8f28c 0 2px,transparent 3px),linear-gradient(#1d1338,#3a1f5c)}
+.inv.usagi{--bg:#fffaf0;--ink:#4a2e21;--sub:#7a5f4f;--accent:#c4412c;--panel:#ffe7a6;--title:Jua,"Apple SD Gothic Neo",sans-serif;
+  background:#fffaf0 radial-gradient(#f0dfc0 1.4px,transparent 1.6px) 0 0/20px 20px}
 .inv *{box-sizing:border-box}
 .inv p{margin:0}
 .inv section{padding:44px 24px}
@@ -24,6 +32,20 @@
 .inv.candy .cover{padding:18px 18px 40px}.inv.candy .cover img,.inv.candy .ph{border-radius:36px}
 .inv.letter .cover{padding:28px 28px 40px}.inv.letter .cover img,.inv.letter .ph{border-radius:999px 999px 6px 6px}
 .inv.journal .cover{padding:0 0 40px;border-bottom:1px solid var(--ink)}
+.inv.celine section{text-align:left;padding:40px 28px}.inv.celine .cover{padding:28px 28px 36px}
+.inv.celine .cover img,.inv.celine .ph{border-radius:20px}.inv.celine .names{font-weight:600;font-size:32px;letter-spacing:-.02em}
+.inv.celine .btns,.inv.celine .cal{justify-content:flex-start;margin-left:0}.inv.celine .panel{margin:0 16px;border-radius:24px}
+.inv.editorial .cover{position:relative;padding:0}.inv.editorial .cover img,.inv.editorial .ph{aspect-ratio:3/4.4}
+.inv.editorial .title{position:absolute;left:0;right:0;bottom:0;padding:90px 20px 26px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.inv.editorial .title .when{color:rgba(255,255,255,.88)}.inv.editorial .names{font-weight:400;font-size:40px;margin:0 0 6px}
+.inv.editorial .names i{color:#fff;font-style:italic}.inv.editorial h2{font-family:var(--title);font-size:22px;font-weight:400;color:var(--ink)}
+.inv.editorial .panel{border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5}
+.inv.party .cover{padding:22px 22px 40px}.inv.party .cover img,.inv.party .ph{border-radius:28px;box-shadow:0 0 0 3px #ff9bd2,0 18px 40px -10px rgba(255,155,210,.6)}
+.inv.party .names{font-size:34px;letter-spacing:-.03em}.inv.party .panel{margin:0 14px;border-radius:28px}
+.inv.party a.btn,.inv.party button{background:#ff9bd2;color:#1d1338}.inv.party details{background:rgba(255,255,255,.1)}
+.inv.usagi .cover{padding:20px 18px 36px}.inv.usagi .cover img,.inv.usagi .ph{border-radius:26px;border:3px solid #4a2e21;box-shadow:0 5px 0 #4a2e21}
+.inv.usagi .panel{margin:0 14px;border-radius:24px;border:2px solid #4a2e21;box-shadow:0 4px 0 #4a2e21}
+.inv.usagi .names{font-weight:400;font-size:34px}.inv.usagi h2{font-family:var(--title);font-weight:400;font-size:17px}
 .inv .names{font-family:var(--title);font-size:30px;font-weight:800;margin:26px 0 8px;line-height:1.3}
 .inv .names i{font-style:normal;color:var(--accent);margin:0 8px;font-size:22px}
 .inv.journal .names{font-weight:400;font-size:34px}
@@ -115,8 +137,8 @@
     const family = parents(d.groomFather, d.groomMother, "아들", groom) + parents(d.brideFather, d.brideMother, "딸", bride);
     return `<div class="inv ${theme}">
       <section class="cover">${cover ? `<img src="${cover}" alt="${esc(groom)}와 ${esc(bride)}">` : '<div class="ph">대표 사진 자리</div>'}
-        <p class="names">${esc(groom)}<i>♥</i>${esc(bride)}</p>
-        <p class="when">${esc(when(d))}</p><p class="when">${esc([d.venueName, d.hall].filter(Boolean).join(" "))}</p></section>
+        <div class="title"><p class="names">${esc(groom)}<i>♥</i>${esc(bride)}</p>
+        <p class="when">${esc(when(d))}</p><p class="when">${esc([d.venueName, d.hall].filter(Boolean).join(" "))}</p></div></section>
       <section><h2>초대합니다</h2><p class="greeting">${esc(d.greeting || GREETING)}</p>${family ? `<div class="parents">${family}</div>` : ""}
         ${calls.length ? `<div class="btns">${calls.map(([n, p]) => `<a class="btn" href="tel:${p}">${esc(n)}에게 전화</a>`).join("")}</div>` : ""}</section>
       ${isIso(d.date) ? `<section class="panel"><h2>${esc(when(d))}</h2>${calendar(d.date)}<p class="count" data-date="${esc(d.date)}"><b>${countText(d.date)}</b></p></section>` : ""}

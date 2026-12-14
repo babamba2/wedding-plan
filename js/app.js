@@ -148,12 +148,13 @@
   }
 
   function budgetTotals() {
-    const t = { actual: 0, estimate: 0, typical: 0, unknown: 0, paid: 0, expected: 0, big: 0 };
+    const t = { actual: 0, estimate: 0, typical: 0, unknown: 0, paid: 0, expected: 0, planned: 0, big: 0 };
     for (const r of budgetRows()) {
       const { value, from } = costOf(r);
       if (from === "none") { if (r.hidden) t.unknown += 1; continue; }
       if (from === "skip") continue;
       t[from] += value;
+      t.planned += value;
       // 합계는 확정한 금액만 더한다. 예상·보통 금액은 참고로만 따로 센다.
       if (from !== "actual") continue;
       t.expected += value;
@@ -776,7 +777,9 @@
         const theme = store.get("invite", "main", "theme", "candy");
         return `<header class="page"><h1>모바일 청첩장</h1><p>채우면 아래 미리보기가 바로 바뀌어요.</p></header>
           <section class="card"><h2>디자인</h2>
-            <label>분위기${pick('data-k="invite/main/theme"', theme, Invite.THEMES, "분위기")}</label>
+            <p class="hint">분위기를 골라 주세요.</p>
+            <div class="inv-picks">${Invite.THEMES.map(([id, name]) => `<button type="button" data-invite-theme="${id}" class="${theme === id ? "on" : ""}" aria-pressed="${theme === id}">
+              <span class="inv ${id}"><span class="names">가<i>♥</i>나</span><span class="when">6월 27일</span></span><b>${esc(name)}</b></button>`).join("")}</div>
             <label class="file">사진 올리기<input type="file" accept="image/*" multiple data-photos></label>
             <p class="hint">첫 사진이 대표 사진이에요. 사진은 이 기기에만 저장되고 동기화되지 않아요.</p>
             <div class="thumbs">${photos().map((p, i) => `<figure><img src="${p}" alt="${i + 1}번 사진">
@@ -866,9 +869,10 @@
         const [from, to] = s.net > 0 ? [bride(), groom()] : [groom(), bride()];
         return { totals: `<div class="figures">
             <div><small>총 비용 (확정)</small><b>${won(t.expected)}</b></div>
+            <div><small>총 비용 (예상)</small><b>${won(t.planned)}</b></div>
             <div><small>낸 돈</small><b>${won(t.paid)}</b></div>
             <div><small>앞으로 낼 돈</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
-          </div><p class="hint">합계에 넣지 않은 금액: 내가 적은 예상 ${won(t.estimate)} · 보통 금액 ${won(t.typical)}</p>
+          </div><p class="hint">예상은 확정 ${won(t.actual)} + 내가 적은 예상 ${won(t.estimate)} + 아직 안 적은 항목의 보통 금액 ${won(t.typical)}</p>
           <p class="hint">확정한 예식 비용 ${won(t.expected - t.big)} · 예물·혼수·신혼여행 ${won(t.big)}</p>
           ${t.unknown ? `<p class="warn">금액을 아직 모르는 추가 비용 ${t.unknown}개가 있어요. 실제 총액은 이보다 커져요.</p>` : ""}
           ${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
@@ -1463,6 +1467,9 @@
     } else if (el.dataset.go) {
       picked = el.dataset.go;
       month = picked.slice(0, 7);
+      render();
+    } else if (el.dataset.inviteTheme) {
+      store.set("invite", "main", "theme", el.dataset.inviteTheme);
       render();
     } else if (el.dataset.themePick) {
       local.theme = el.dataset.themePick;
