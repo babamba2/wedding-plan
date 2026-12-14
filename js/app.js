@@ -154,6 +154,8 @@
       if (from === "none") { if (r.hidden) t.unknown += 1; continue; }
       if (from === "skip") continue;
       t[from] += value;
+      // 합계는 확정한 금액만 더한다. 예상·보통 금액은 참고로만 따로 센다.
+      if (from !== "actual") continue;
       t.expected += value;
       if (r.big) t.big += value;
     }
@@ -507,7 +509,7 @@
             <p class="dday">${n === null ? "D-???" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}${meta("time") ? ` · ${esc(meta("time"))}` : ""}</p>` : ""}</div>`,
           summary: `<a class="card stat t-check" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
             <a class="card stat t-decide" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
-            <a class="card stat t-cost" href="#budget"><h3>예식 비용</h3><b>${won(b.expected - b.big)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>낸 돈 ${won(b.paid)} · 예물·혼수·여행 ${won(b.big)} 별도${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
+            <a class="card stat t-cost" href="#budget"><h3>예식 비용</h3><b>${won(b.expected - b.big)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>확정 기준 · 낸 돈 ${won(b.paid)} · 예물·혼수·여행 ${won(b.big)} 별도${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
             <a class="card stat t-guest" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>
             <a class="card stat t-trip" href="#trip"><h3>신혼여행${destination() ? ` · ${esc(destination())}` : ""}</h3><b>${tripLabel()}</b><small>${tripStart() ? esc(tripRange()) : "날짜를 넣으면 예약할 때를 알려드려요"}</small></a>`,
           late: lateCount ? `<a class="warn" href="#calendar">권장일이 지난 일이 ${lateCount}개 있어요. 확인하기 →</a>`
@@ -846,7 +848,7 @@
           <section class="card"><h2>${title}</h2>${group.map((r) => {
             const off = skipped(r.id);
             const paid = paidFor(r.id);
-            const note = [r.hint, paid ? `낸 돈 ${won(paid)}` : "", !off && costOf(r).from === "typical" ? "보통 금액을 임시로 더함" : ""].filter(Boolean).join(" · ");
+            const note = [r.hint, paid ? `낸 돈 ${won(paid)}` : "", !off && costOf(r).from === "typical" ? `보통 ${won(r.typical)} 정도` : ""].filter(Boolean).join(" · ");
             return `<div class="cost ${off ? "off" : ""}">
               <div class="name"><b>${esc(r.name)}</b>${note ? `<small>${esc(note)}</small>` : ""}</div>
               ${off ? "" : `<label>예상${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상`, placeholder: r.typical ? `${r.typical}` : "" })}</label>
@@ -863,11 +865,11 @@
         const s = Settle.settle(payments(), groomPercent());
         const [from, to] = s.net > 0 ? [bride(), groom()] : [groom(), bride()];
         return { totals: `<div class="figures">
-            <div><small>총 예상 비용</small><b>${won(t.expected)}</b></div>
+            <div><small>총 비용 (확정)</small><b>${won(t.expected)}</b></div>
             <div><small>낸 돈</small><b>${won(t.paid)}</b></div>
             <div><small>앞으로 낼 돈</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
-          </div><p class="hint">확정 ${won(t.actual)} · 예상 ${won(t.estimate)} · 보통 금액 ${won(t.typical)}</p>
-          <p class="hint">예식 비용 ${won(t.expected - t.big)} · 예물·혼수·신혼여행 ${won(t.big)}</p>
+          </div><p class="hint">합계에 넣지 않은 금액: 내가 적은 예상 ${won(t.estimate)} · 보통 금액 ${won(t.typical)}</p>
+          <p class="hint">확정한 예식 비용 ${won(t.expected - t.big)} · 예물·혼수·신혼여행 ${won(t.big)}</p>
           ${t.unknown ? `<p class="warn">금액을 아직 모르는 추가 비용 ${t.unknown}개가 있어요. 실제 총액은 이보다 커져요.</p>` : ""}
           ${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
             ? `목표를 ${won(t.expected - t.target)} 넘었어요.` : `목표까지 ${won(t.target - t.expected)} 여유가 있어요.`}</p>` : ""}`,
