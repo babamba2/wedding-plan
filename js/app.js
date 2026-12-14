@@ -24,21 +24,29 @@
   const groom = () => meta("groom") || "신랑";
   const bride = () => meta("bride") || "신부";
 
+  const toDate = (iso) => new Date(`${iso}T00:00:00`);
+  const toIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const isIso = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const daysBetween = (from, to) => Math.round((toDate(to) - toDate(from)) / 86400000);
+
+  // 오늘부터 예식까지 남은 날
   function dday() {
     const date = meta("date");
-    if (!date) return null;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return Math.round((new Date(`${date}T00:00:00`) - today) / 86400000);
+    return date ? daysBetween(toIso(new Date()), date) : null;
   }
 
-  function dueDate(before) {
-    const date = meta("date");
-    if (!date) return "";
-    const d = new Date(`${date}T00:00:00`);
+  // 남은 날을 D-000 모양으로
+  const dLabel = (n) => `D${n < 0 ? "+" : "-"}${String(Math.abs(n)).padStart(3, "0")}`;
+  const dLabelFor = (iso) => (meta("date") ? dLabel(daysBetween(iso, meta("date"))) : "");
+
+  function dueIso(before) {
+    if (!meta("date")) return "";
+    const d = toDate(meta("date"));
     d.setDate(d.getDate() - before);
-    return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+    return toIso(d);
   }
+
+  const dueDate = (before) => dueIso(before).split("-").map(Number).join(".").replace(/^0$/, "");
 
   // 입력칸. data-k 가 저장 위치다.
   function input(type, id, field, { kind = "text", placeholder = "", label = "", cls = "" } = {}) {
@@ -128,6 +136,40 @@
     return [...QUESTIONS.filter((q) => !store.get("decision", q.id, "_del", false)), ...custom];
   }
 
+  // 업체 비교에서 "계약" 상태인 웨딩홀
+  const venue = () => store.ids("vendor")
+    .filter((id) => store.get("vendor", id, "type") === "웨딩홀" && store.get("vendor", id, "status") === "계약")
+    .map((id) => store.get("vendor", id, "name"))[0] || "";
+
+  // 날짜별 일정: 예식, 직접 넣은 일정, 업체 방문, 할 일 마감
+  function calendarItems() {
+    const items = [];
+    if (meta("date")) items.push({ date: meta("date"), kind: "wedding", title: venue() ? `결혼식 · ${venue()}` : "결혼식" });
+    for (const id of store.ids("event")) {
+      items.push({ date: store.get("event", id, "date"), kind: "event", id,
+        title: store.get("event", id, "title"), time: store.get("event", id, "time") });
+    }
+    for (const id of store.ids("vendor")) {
+      if (store.get("vendor", id, "status") === "제외") continue;
+      items.push({ date: store.get("vendor", id, "visit"), kind: "vendor", href: "#vendors",
+        title: `${store.get("vendor", id, "type")} · ${store.get("vendor", id, "name")}` });
+    }
+    if (meta("date")) {
+      for (const t of tasks()) items.push({ date: dueIso(t.before), kind: "task", href: "#checklist", title: t.title, done: t.done });
+    }
+    const order = ["wedding", "event", "vendor", "task"];
+    return items.filter((i) => isIso(i.date)).sort((x, y) => x.date.localeCompare(y.date) ||
+      order.indexOf(x.kind) - order.indexOf(y.kind) || String(x.time || "").localeCompare(String(y.time || "")));
+  }
+
+  const KIND = { wedding: "예식", event: "일정", vendor: "방문", task: "할 일" };
+  let month = toIso(new Date()).slice(0, 7);
+  let picked = toIso(new Date());
+
+  const agenda = (i) => `<li class="${i.done ? "done" : ""}"><span class="kind ${i.kind}">${KIND[i.kind]}</span>
+    <span class="what">${i.href ? `<a href="${i.href}">${esc(i.title)}</a>` : esc(i.title)}${i.time ? ` <small>${esc(i.time)}</small>` : ""}</span>
+    <small>${Number(i.date.slice(5, 7))}.${Number(i.date.slice(8))}${meta("date") ? ` · <b>${dLabelFor(i.date)}</b>` : ""}</small></li>`;
+
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
   const VIEWS = {
@@ -162,7 +204,7 @@
         const next = list.filter((t) => !t.done).sort((x, y) => y.before - x.before).slice(0, 6);
         return {
           hero: `<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
-            <p class="dday">${n === null ? "D-?" : n > 0 ? `D-${n}` : n === 0 ? "D-DAY" : `D+${-n}`}</p>`,
+            <p class="dday">${n === null ? "D-000" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}</p>` : ""}`,
           summary: `<a class="card stat" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
             <a class="card stat" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
             <a class="card stat" href="#budget"><h3>예산</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>${b.target ? `목표 ${won(b.target)}` : "목표 금액을 정해 주세요"}</small></a>
@@ -173,6 +215,60 @@
               <small>${late ? "서둘러요 · " : ""}${esc(dueDate(t.before) ? `${dueDate(t.before)}까지` : t.phase)}</small></li>`;
           }).join("") || "<li>모두 끝냈어요. 축하해요!</li>",
         };
+      },
+    },
+
+    calendar: {
+      render() {
+        const [y, m] = month.split("-").map(Number);
+        const first = new Date(y, m - 1, 1);
+        const length = new Date(y, m, 0).getDate();
+        const items = calendarItems();
+        const today = toIso(new Date());
+        const cells = Array.from({ length: first.getDay() }, () => "<span></span>");
+        for (let day = 1; day <= length; day++) {
+          const iso = `${month}-${String(day).padStart(2, "0")}`;
+          const list = items.filter((i) => i.date === iso);
+          const cls = ["day", iso === today && "today", iso === picked && "picked",
+            iso === meta("date") && "wedding", new Date(y, m - 1, day).getDay() === 0 && "sun"].filter(Boolean).join(" ");
+          cells.push(`<button type="button" class="${cls}" data-day="${iso}" aria-label="${m}월 ${day}일 ${dLabelFor(iso)} 일정 ${list.length}개">
+            <b>${day}</b><small>${dLabelFor(iso)}</small>
+            ${list.slice(0, 2).map((i) => `<em class="${i.kind} ${i.done ? "done" : ""}">${esc(i.title)}</em>`).join("")}
+            ${list.length > 2 ? `<i>+${list.length - 2}</i>` : ""}</button>`);
+        }
+        const selected = items.filter((i) => i.date === picked);
+        const upcoming = items.filter((i) => i.date >= today && !i.done).slice(0, 10);
+        const n = dday();
+        return `<header class="page"><h1>캘린더</h1>
+            <p>${n === null ? '<a href="#home">홈에서 예식일을 넣으면</a> 날짜마다 D-day가 표시돼요.' : `예식까지 <b class="big">${dLabel(n)}</b>`}</p></header>
+          <section class="card calendar">
+            <div class="month">
+              <button type="button" class="ghost" data-month="-1" aria-label="이전 달">‹</button>
+              <h2>${y}년 ${m}월</h2>
+              <button type="button" class="ghost" data-month="1" aria-label="다음 달">›</button>
+              <button type="button" class="ghost" data-go="${today}">오늘</button>
+              ${meta("date") ? `<button type="button" class="ghost" data-go="${esc(meta("date"))}">예식일</button>` : ""}
+            </div>
+            <div class="week">${["일", "월", "화", "수", "목", "금", "토"].map((d) => `<span>${d}</span>`).join("")}</div>
+            <div class="days">${cells.join("")}</div>
+          </section>
+          <section class="card"><h2>${Number(picked.slice(5, 7))}월 ${Number(picked.slice(8))}일 <small>${dLabelFor(picked)}</small></h2>
+            <ul class="agenda">${selected.filter((i) => i.kind !== "event").map(agenda).join("")}</ul>
+            ${selected.filter((i) => i.kind === "event").map((i) => `<div class="event">
+              ${input("event", i.id, "title", { label: "일정 이름" })}
+              ${input("event", i.id, "time", { kind: "time", label: "시간" })}
+              ${input("event", i.id, "date", { kind: "date", label: "날짜" })}
+              ${delButton("event", i.id)}</div>`).join("")}
+            ${selected.length ? "" : '<p class="hint">이 날은 일정이 없어요.</p>'}
+            <form class="add" data-add="event">
+              <input name="title" required placeholder="새 일정 (예: 상견례, 드레스 피팅)" aria-label="새 일정">
+              <input name="date" type="date" required value="${picked}" aria-label="날짜">
+              <input name="time" type="time" aria-label="시간">
+              <button>추가</button>
+            </form>
+          </section>
+          <section class="card"><h2>다가오는 일정</h2>
+            <ul class="agenda">${upcoming.map(agenda).join("") || '<li class="hint">예정된 일정이 없어요.</li>'}</ul></section>`;
       },
     },
 
@@ -402,6 +498,9 @@
   };
 
   function refreshLive() {
+    const n = dday();
+    document.getElementById("dday").textContent = n === null ? "예식일 입력" : dLabel(n);
+    document.getElementById("dday").href = n === null ? "#home" : "#calendar";
     const live = VIEWS[route().name].live;
     if (!live) return;
     for (const [id, html] of Object.entries(live())) {
@@ -513,6 +612,10 @@
     if (type === "task") values.before = TASKS.find((t) => t.phase === values.phase).before;
     if (["task", "budget", "decision"].includes(type)) values.custom = true;
     for (const [field, value] of Object.entries(values)) store.set(type, id, field, value);
+    if (type === "event") {
+      picked = values.date;
+      month = picked.slice(0, 7);
+    }
     document.activeElement.blur();
     render();
   });
@@ -529,6 +632,18 @@
         return;
       }
       store.remove(...el.dataset.del.split("/"));
+      render();
+    } else if (el.dataset.day) {
+      picked = el.dataset.day;
+      render();
+    } else if (el.dataset.month) {
+      const [y, m] = month.split("-").map(Number);
+      month = toIso(new Date(y, m - 1 + Number(el.dataset.month), 1)).slice(0, 7);
+      picked = `${month}-01`;
+      render();
+    } else if (el.dataset.go) {
+      picked = el.dataset.go;
+      month = picked.slice(0, 7);
       render();
     } else if (el.dataset.filter) {
       local.filter = el.dataset.filter;
@@ -553,7 +668,7 @@
     if (e.key === DATA_KEY && e.newValue && store.absorb(JSON.parse(e.newValue))) render();
   });
   addEventListener("hashchange", navigate);
-  document.addEventListener("visibilitychange", () => sync());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(); sync(); });
   setInterval(() => { if (document.visibilityState === "visible" && local.token) sync(); }, 45000);
 
   navigate();
