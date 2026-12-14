@@ -341,14 +341,36 @@
   }
 
   // 홈 D-day 뒤의 구름과 두 사람 스티커
-  const buddy = (cls) => `<svg class="buddy ${cls}" viewBox="0 0 100 100" aria-hidden="true">
+  const buddy = (cls) => `<svg class="buddy flower ${cls}" viewBox="0 0 100 100" aria-hidden="true">
     <circle cx="50" cy="50" r="30"/><circle cx="50" cy="22" r="18"/><circle cx="77" cy="42" r="18"/><circle cx="67" cy="74" r="18"/>
     <circle cx="33" cy="74" r="18"/><circle cx="23" cy="42" r="18"/>
     <ellipse class="eye" cx="41" cy="48" rx="5" ry="9"/><ellipse class="eye" cx="59" cy="48" rx="5" ry="9"/></svg>`;
+  const bunny = (cls, extra, back) => `<svg class="buddy bun ${cls}" viewBox="0 0 100 104" aria-hidden="true">${back}
+    <path class="fur" d="M50 40c24 0 36 16 36 30 0 16-16 24-36 24S14 86 14 70c0-14 12-30 36-30z"/>
+    <circle class="dot" cx="37" cy="65" r="3.5"/><circle class="dot" cx="63" cy="65" r="3.5"/>
+    <path class="pen" d="M45 73q2.5 4 5 0q2.5 4 5 0"/>
+    <ellipse class="blush" cx="27" cy="75" rx="6" ry="3.5"/><ellipse class="blush" cx="73" cy="75" rx="6" ry="3.5"/>${extra}</svg>`;
   const SKY = `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
     <ellipse cx="330" cy="165" rx="290" ry="75"/><circle cx="170" cy="135" r="75"/><circle cx="285" cy="100" r="95"/>
-    <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`;
+    <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`
+    + bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
+      `<path class="fur" d="M36 45C20 42 16 10 27 8s18 20 19 36z"/><path class="fur" d="M57 44c-1-20 8-32 18-31s14 14 8 25c-4 6-10 3-9-3 1-5-2-8-6-4-3 3-4 8-3 14z"/>`)
+    + bunny("b", `<circle class="bloom" cx="29" cy="49" r="7"/><circle class="bloom" cx="39" cy="43" r="5"/>`,
+      `<path class="veil" d="M50 36C18 38 8 74 10 100h80C92 74 82 38 50 36z"/><path class="fur" d="M38 45C26 30 26 7 36 6s14 22 12 38z"/><path class="fur" d="M53 44c-2-18 4-37 14-37s9 24-4 39z"/>`);
   let infoOpen = false;
+
+  const THEMES = [
+    ["pastel", "파스텔", "#d9e4ff", "#ffe2f5", "#1b1b1b"],
+    ["bunny", "노랑 토끼", "#ffe680", "#fffdf2", "#33261a"],
+    ["rose", "로즈", "#ffdce7", "#fffafb", "#8f1d4c"],
+    ["forest", "숲", "#dcebd2", "#fbfcf8", "#1f4a30"],
+    ["night", "밤하늘", "#25315a", "#12141c", "#eef0f8"],
+  ];
+  function applyTheme() {
+    document.documentElement.dataset.theme = local.theme || "pastel";
+    const paper = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
+    document.querySelector('meta[name="theme-color"]').content = paper;
+  }
 
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
@@ -891,6 +913,11 @@
     settings: {
       render() {
         return `<header class="page"><h1>설정</h1></header>
+          <section class="card"><h2>테마</h2>
+            <p class="hint">이 기기에만 적용돼요. 신랑과 신부가 서로 다르게 골라도 돼요.</p>
+            <div class="themes">${THEMES.map(([id, name, ...colors]) => `<button type="button" data-theme-pick="${id}" class="${(local.theme || "pastel") === id ? "on" : ""}" aria-pressed="${(local.theme || "pastel") === id}">
+              <i>${colors.map((c) => `<span style="background:${c}"></span>`).join("")}</i>${name}</button>`).join("")}</div>
+          </section>
           <section class="card"><h2>둘이 함께 쓰기 (동기화)</h2>
             <p>입력한 내용은 이 기기에 저장돼요. 아래를 연결하면 <b>비공개</b> GitHub 저장소를 통해 두 사람의 기기가 같은 내용을 봐요.</p>
             <ol>
@@ -1226,6 +1253,11 @@
       picked = el.dataset.go;
       month = picked.slice(0, 7);
       render();
+    } else if (el.dataset.themePick) {
+      local.theme = el.dataset.themePick;
+      saveLocal();
+      applyTheme();
+      render();
     } else if (el.dataset.filter) {
       local.filter = el.dataset.filter;
       saveLocal();
@@ -1254,6 +1286,7 @@
     document.getElementById("inapp-open").href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.origin + location.pathname)}`;
   }
 
+  applyTheme();
   navigate();
   sync();
 })();
