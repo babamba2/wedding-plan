@@ -1,0 +1,561 @@
+(function () {
+  "use strict";
+
+  const DATA_KEY = "wedding-plan:data";
+  const LOCAL_KEY = "wedding-plan:local"; // 이 기기에만 남는 설정 (토큰 포함)
+  const { TASKS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES } = window.Content;
+
+  const main = document.getElementById("main");
+  const syncBadge = document.getElementById("sync");
+
+  const readJson = (key) => {
+    try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+  };
+  const local = readJson(LOCAL_KEY);
+  const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
+  const store = Store.createStore(readJson(DATA_KEY), (d) => localStorage.setItem(DATA_KEY, JSON.stringify(d)));
+
+  // ---------- 공통 ----------
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const num = (v) => Number(v) || 0;
+  const won = (v) => `${Math.round(v).toLocaleString("ko-KR")}만원`;
+  const newId = () => `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const meta = (field, fallback = "") => store.get("meta", "main", field, fallback);
+  const groom = () => meta("groom") || "신랑";
+  const bride = () => meta("bride") || "신부";
+
+  function dday() {
+    const date = meta("date");
+    if (!date) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return Math.round((new Date(`${date}T00:00:00`) - today) / 86400000);
+  }
+
+  function dueDate(before) {
+    const date = meta("date");
+    if (!date) return "";
+    const d = new Date(`${date}T00:00:00`);
+    d.setDate(d.getDate() - before);
+    return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+  }
+
+  // 입력칸. data-k 가 저장 위치다.
+  function input(type, id, field, { kind = "text", placeholder = "", label = "", cls = "" } = {}) {
+    const value = store.get(type, id, field);
+    const attrs = `data-k="${type}/${id}/${field}" aria-label="${esc(label || placeholder)}" class="${cls}"`;
+    if (kind === "area") return `<textarea ${attrs} placeholder="${esc(placeholder)}" rows="3">${esc(value)}</textarea>`;
+    if (kind === "check") return `<input type="checkbox" ${attrs} ${value === true ? "checked" : ""}>`;
+    const extra = kind === "number" ? 'min="0" inputmode="numeric"' : "";
+    return `<input type="${kind}" ${attrs} ${extra} value="${esc(value)}" placeholder="${esc(placeholder)}">`;
+  }
+
+  function select(type, id, field, options, label, fallback) {
+    const value = store.get(type, id, field, fallback ?? options[0]);
+    return `<select data-k="${type}/${id}/${field}" aria-label="${esc(label)}">${options
+      .map((o) => `<option ${o === value ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  }
+
+  const owners = () => ["함께", groom(), bride()];
+  // 이름이 나중에 바뀌어도 담당이 유지되도록 역할 코드로 저장한다.
+  const OWNER_CODES = ["both", "groom", "bride"];
+  function ownerSelect(id) {
+    const value = store.get("task", id, "owner", "both");
+    return `<select data-k="task/${id}/owner" aria-label="담당">${OWNER_CODES
+      .map((c, i) => `<option value="${c}" ${c === value ? "selected" : ""}>${esc(owners()[i])}</option>`).join("")}</select>`;
+  }
+
+  const bar = (pct) => `<div class="bar"><span style="width:${Math.min(100, pct)}%"></span></div>`;
+  const delButton = (type, id) => `<button type="button" class="del" data-del="${type}/${id}">삭제</button>`;
+
+  // ---------- 계산 ----------
+  function tasks() {
+    const builtIn = TASKS.filter((t) => !store.get("task", t.id, "_del", false));
+    const custom = store.ids("task").filter((id) => store.get("task", id, "custom", false)).map((id) => ({
+      id, custom: true, title: store.get("task", id, "title"), tip: "",
+      before: num(store.get("task", id, "before", 30)), phase: store.get("task", id, "phase"),
+    }));
+    return [...builtIn, ...custom].map((t) => ({ ...t, done: store.get("task", t.id, "done", false) === true }));
+  }
+
+  function budgetRows() {
+    const builtIn = BUDGET.filter((b) => !store.get("budget", b.id, "_del", false));
+    const custom = store.ids("budget").filter((id) => store.get("budget", id, "custom", false))
+      .map((id) => ({ id, custom: true, name: store.get("budget", id, "name") }));
+    return [...builtIn, ...custom];
+  }
+
+  function budgetTotals() {
+    const t = { estimate: 0, actual: 0, paid: 0, expected: 0 };
+    for (const r of budgetRows()) {
+      const e = num(store.get("budget", r.id, "estimate"));
+      const a = num(store.get("budget", r.id, "actual"));
+      t.estimate += e;
+      t.actual += a;
+      t.paid += num(store.get("budget", r.id, "paid"));
+      t.expected += a || e; // 확정 금액이 있으면 그것, 없으면 예상
+    }
+    t.target = num(meta("budget"));
+    return t;
+  }
+
+  function guestTotals() {
+    const t = { groom: 0, bride: 0, attending: 0, declined: 0, invited: 0 };
+    for (const id of store.ids("guest")) {
+      const count = num(store.get("guest", id, "count", 1));
+      const status = store.get("guest", id, "attend", "미정");
+      if (status === "불참") { t.declined += count; continue; }
+      t[store.get("guest", id, "side", "groom")] += count;
+      if (status === "참석") t.attending += count;
+      if (store.get("guest", id, "invited", false) === true) t.invited += count;
+    }
+    t.total = t.groom + t.bride;
+    return t;
+  }
+
+  function decisionState(id) {
+    const g = String(store.get("decision", id, "groom")).trim();
+    const b = String(store.get("decision", id, "bride")).trim();
+    if (String(store.get("decision", id, "final")).trim()) return ["done", "합의 완료"];
+    if (g && b) return ["talk", "이야기할 차례"];
+    if (g || b) return ["wait", `${g ? bride() : groom()} 답 기다리는 중`];
+    return ["empty", "아직 안 적음"];
+  }
+
+  function decisions() {
+    const custom = store.ids("decision").filter((id) => store.get("decision", id, "custom", false))
+      .map((id) => ({ id, custom: true, q: store.get("decision", id, "q") }));
+    return [...QUESTIONS.filter((q) => !store.get("decision", q.id, "_del", false)), ...custom];
+  }
+
+  // ---------- 화면 ----------
+  // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
+  const VIEWS = {
+    home: {
+      render() {
+        const d = meta("date");
+        return `<section class="hero">
+            <div id="hero"></div>
+            <div class="row">
+              <label>${esc(groom())} 이름 ${input("meta", "main", "groom", { placeholder: "신랑 이름" })}</label>
+              <label>${esc(bride())} 이름 ${input("meta", "main", "bride", { placeholder: "신부 이름" })}</label>
+              <label>예식일 ${input("meta", "main", "date", { kind: "date", label: "예식일" })}</label>
+            </div>
+            ${d ? "" : '<p class="hint">예식일을 넣으면 할 일마다 마감 날짜가 표시돼요.</p>'}
+          </section>
+          <div id="summary" class="grid"></div>
+          <section class="card"><h2>지금 해야 할 일</h2><ul id="next" class="next"></ul></section>
+          <section class="card"><h2>우리의 약속 · 메모</h2>
+            ${input("meta", "main", "memo", { kind: "area", placeholder: "서로에게 남기는 말, 잊지 말아야 할 것", label: "메모" })}
+          </section>`;
+      },
+      live() {
+        const n = dday();
+        const list = tasks();
+        const done = list.filter((t) => t.done).length;
+        const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+        const b = budgetTotals();
+        const g = guestTotals();
+        const qs = decisions();
+        const agreed = qs.filter((q) => decisionState(q.id)[0] === "done").length;
+        const talk = qs.filter((q) => decisionState(q.id)[0] === "talk").length;
+        const next = list.filter((t) => !t.done).sort((x, y) => y.before - x.before).slice(0, 6);
+        return {
+          hero: `<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
+            <p class="dday">${n === null ? "D-?" : n > 0 ? `D-${n}` : n === 0 ? "D-DAY" : `D+${-n}`}</p>`,
+          summary: `<a class="card stat" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
+            <a class="card stat" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
+            <a class="card stat" href="#budget"><h3>예산</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>${b.target ? `목표 ${won(b.target)}` : "목표 금액을 정해 주세요"}</small></a>
+            <a class="card stat" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
+          next: next.map((t) => {
+            const late = n !== null && n < t.before;
+            return `<li class="${late ? "late" : ""}"><a href="#checklist">${esc(t.title)}</a>
+              <small>${late ? "서둘러요 · " : ""}${esc(dueDate(t.before) ? `${dueDate(t.before)}까지` : t.phase)}</small></li>`;
+          }).join("") || "<li>모두 끝냈어요. 축하해요!</li>",
+        };
+      },
+    },
+
+    checklist: {
+      render() {
+        const all = tasks();
+        const filter = local.filter || "all";
+        const shown = all.filter((t) => filter === "all" || (filter === "open" ? !t.done : store.get("task", t.id, "owner", "both") === filter));
+        const phases = [...new Set([...TASKS.map((t) => t.phase), ...all.map((t) => t.phase)])];
+        const n = dday();
+        const chips = [["all", "전체"], ["open", "남은 일"], ["groom", groom()], ["bride", bride()], ["both", "함께"]]
+          .map(([v, l]) => `<button type="button" class="chip ${v === filter ? "on" : ""}" data-filter="${v}">${esc(l)}</button>`).join("");
+        const groups = phases.map((p) => {
+          const items = shown.filter((t) => t.phase === p);
+          if (!items.length) return "";
+          const before = items[0].before;
+          return `<section class="card"><h2>${esc(p)} <small>${before >= 0 ? esc(dueDate(before)) : ""}</small></h2>${items.map((t) => `
+            <div class="task ${t.done ? "done" : ""} ${!t.done && n !== null && n < t.before ? "late" : ""}">
+              ${input("task", t.id, "done", { kind: "check", label: `${t.title} 완료` })}
+              <div class="body"><p>${esc(t.title)}</p>${t.tip ? `<small>${esc(t.tip)}</small>` : ""}
+                ${input("task", t.id, "note", { placeholder: "메모", cls: "note" })}</div>
+              ${ownerSelect(t.id)}
+              ${delButton("task", t.id)}
+            </div>`).join("")}</section>`;
+        }).join("");
+        return `<header class="page"><h1>체크리스트</h1><div id="progress"></div></header>
+          <div class="chips">${chips}</div>
+          <form class="add" data-add="task">
+            <input name="title" required placeholder="새로운 할 일" aria-label="새로운 할 일">
+            <select name="phase" aria-label="시기">${[...new Set(TASKS.map((t) => t.phase))].map((p) => `<option>${esc(p)}</option>`).join("")}</select>
+            <button>추가</button>
+          </form>
+          ${groups || '<p class="empty">해당하는 할 일이 없어요.</p>'}`;
+      },
+      live() {
+        const list = tasks();
+        const done = list.filter((t) => t.done).length;
+        return { progress: `<small>${done} / ${list.length} 완료</small>${bar(list.length ? (done / list.length) * 100 : 0)}` };
+      },
+    },
+
+    decide: {
+      render() {
+        return `<header class="page"><h1>함께 정하기</h1><p>각자 먼저 적고, 이야기한 뒤 결론을 남겨요.</p></header>
+          ${decisions().map((q) => `<section class="card">
+            <div class="head"><h2>${esc(q.q)}</h2><span id="state-${q.id}"></span></div>
+            <div class="pair">
+              <label>${esc(groom())}의 생각${input("decision", q.id, "groom", { kind: "area" })}</label>
+              <label>${esc(bride())}의 생각${input("decision", q.id, "bride", { kind: "area" })}</label>
+            </div>
+            <label class="final">우리의 결론${input("decision", q.id, "final", { kind: "area" })}</label>
+            ${delButton("decision", q.id)}
+          </section>`).join("")}
+          <form class="add" data-add="decision">
+            <input name="q" required placeholder="함께 정하고 싶은 질문" aria-label="새 질문">
+            <button>질문 추가</button>
+          </form>`;
+      },
+      live() {
+        return Object.fromEntries(decisions().map((q) => {
+          const [cls, label] = decisionState(q.id);
+          return [`state-${q.id}`, `<span class="tag ${cls}">${esc(label)}</span>`];
+        }));
+      },
+    },
+
+    vendors: {
+      render() {
+        const ids = store.ids("vendor");
+        const groups = VENDOR_TYPES.map((type) => {
+          const list = ids.filter((id) => store.get("vendor", id, "type") === type);
+          if (!list.length) return "";
+          return `<h2 class="group">${esc(type)}</h2><div class="grid">${list.map((id) => {
+            const link = String(store.get("vendor", id, "link"));
+            return `<section class="card vendor">
+              ${input("vendor", id, "name", { placeholder: "업체 이름", cls: "title" })}
+              <div class="row">
+                <label>상태${select("vendor", id, "status", ["후보", "상담·방문", "계약", "제외"], "상태")}</label>
+                <label>견적(만원)${input("vendor", id, "price", { kind: "number" })}</label>
+              </div>
+              <div class="row">
+                <label>${esc(groom())} 점수${select("vendor", id, "scoreGroom", ["-", "1", "2", "3", "4", "5"], "신랑 점수")}</label>
+                <label>${esc(bride())} 점수${select("vendor", id, "scoreBride", ["-", "1", "2", "3", "4", "5"], "신부 점수")}</label>
+              </div>
+              <label>방문·상담일${input("vendor", id, "visit", { kind: "date", label: "방문일" })}</label>
+              <label>링크${input("vendor", id, "link", { kind: "url", placeholder: "https://" })}</label>
+              ${/^https?:\/\//i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">링크 열기 ↗</a>` : ""}
+              ${input("vendor", id, "memo", { kind: "area", placeholder: "장단점, 포함 항목, 위약 조건", label: "메모" })}
+              ${delButton("vendor", id)}
+            </section>`;
+          }).join("")}</div>`;
+        }).join("");
+        return `<header class="page"><h1>업체 비교</h1><p>후보를 모으고 각자 점수를 매겨 비교해요.</p></header>
+          <form class="add" data-add="vendor">
+            <select name="type" aria-label="분류">${VENDOR_TYPES.map((t) => `<option>${esc(t)}</option>`).join("")}</select>
+            <input name="name" required placeholder="업체 이름" aria-label="업체 이름">
+            <button>추가</button>
+          </form>
+          ${groups || '<p class="empty">아직 후보가 없어요. 위에서 첫 업체를 추가해 보세요.</p>'}`;
+      },
+    },
+
+    budget: {
+      render() {
+        return `<header class="page"><h1>예산</h1><p>단위는 만원이에요.</p></header>
+          <section class="card">
+            <label>우리의 목표 예산(만원)${input("meta", "main", "budget", { kind: "number", label: "목표 예산" })}</label>
+            <div id="totals"></div>
+          </section>
+          <section class="card scroll"><table>
+            <thead><tr><th>항목</th><th>예상</th><th>확정</th><th>낸 돈</th><th>부담</th><th></th></tr></thead>
+            <tbody>${budgetRows().map((r) => `<tr>
+              <th>${esc(r.name)}</th>
+              <td>${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상` })}</td>
+              <td>${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정` })}</td>
+              <td>${input("budget", r.id, "paid", { kind: "number", label: `${r.name} 낸 돈` })}</td>
+              <td>${select("budget", r.id, "payer", ["함께", "신랑측", "신부측"], `${r.name} 부담`)}</td>
+              <td>${delButton("budget", r.id)}</td></tr>`).join("")}</tbody>
+          </table></section>
+          <form class="add" data-add="budget"><input name="name" required placeholder="새 항목" aria-label="새 예산 항목"><button>추가</button></form>`;
+      },
+      live() {
+        const t = budgetTotals();
+        const over = t.target && t.expected > t.target;
+        return { totals: `<div class="figures">
+            <div><small>예상 지출</small><b>${won(t.expected)}</b></div>
+            <div><small>낸 돈</small><b>${won(t.paid)}</b></div>
+            <div><small>남은 지출</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
+          </div>${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
+            ? `목표를 ${won(t.expected - t.target)} 넘었어요.` : `목표까지 ${won(t.target - t.expected)} 여유가 있어요.`}</p>` : ""}` };
+      },
+    },
+
+    guests: {
+      render() {
+        const ids = store.ids("guest").sort();
+        const sides = [["groom", groom()], ["bride", bride()]];
+        return `<header class="page"><h1>하객</h1></header>
+          <section class="card">
+            <label>홀 최소 보증인원${input("meta", "main", "guarantee", { kind: "number", label: "보증인원" })}</label>
+            <div id="totals"></div>
+          </section>
+          <form class="add" data-add="guest">
+            <select name="side" aria-label="어느 쪽">${sides.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select>
+            <input name="name" required placeholder="이름 또는 모임" aria-label="이름">
+            <input name="count" type="number" min="1" value="1" aria-label="인원">
+            <button>추가</button>
+          </form>
+          <section class="card scroll">${ids.length ? `<table>
+            <thead><tr><th>이름</th><th>쪽</th><th>인원</th><th>관계</th><th>전달</th><th>참석</th><th></th></tr></thead>
+            <tbody>${ids.map((id) => `<tr>
+              <td>${input("guest", id, "name", { label: "이름" })}</td>
+              <td><select data-k="guest/${id}/side" aria-label="어느 쪽">${sides.map(([v, l]) =>
+                `<option value="${v}" ${v === store.get("guest", id, "side") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></td>
+              <td>${input("guest", id, "count", { kind: "number", label: "인원" })}</td>
+              <td>${input("guest", id, "relation", { placeholder: "친척·직장·친구", label: "관계" })}</td>
+              <td>${input("guest", id, "invited", { kind: "check", label: "청첩장 전달" })}</td>
+              <td>${select("guest", id, "attend", ["미정", "참석", "불참"], "참석 여부")}</td>
+              <td>${delButton("guest", id)}</td></tr>`).join("")}</tbody>
+          </table>` : '<p class="empty">아직 하객이 없어요.</p>'}</section>`;
+      },
+      live() {
+        const g = guestTotals();
+        const need = num(meta("guarantee"));
+        return { totals: `<div class="figures">
+            <div><small>${esc(groom())} 쪽</small><b>${g.groom}명</b></div>
+            <div><small>${esc(bride())} 쪽</small><b>${g.bride}명</b></div>
+            <div><small>참석 확정</small><b>${g.attending}명</b></div>
+          </div><p class="${need && g.total < need ? "warn" : "hint"}">불참을 뺀 예상 ${g.total}명 · 청첩장 전달 ${g.invited}명${need
+            ? ` · 보증인원 대비 ${g.total - need >= 0 ? "+" : ""}${g.total - need}명` : ""}</p>` };
+      },
+    },
+
+    guide: {
+      render() {
+        return `<header class="page"><h1>준비 가이드</h1><p>일반적인 안내예요. 조건은 업체와 계약서로 꼭 확인하세요.</p></header>
+          <div class="chips">${GUIDES.map((g) => `<a class="chip" href="#guide-${g.id}">${esc(g.title)}</a>`).join("")}</div>
+          ${GUIDES.map((g) => `<section class="card" id="guide-${g.id}"><h2>${esc(g.title)}</h2><p class="hint">${esc(g.intro)}</p>
+            ${g.parts.map(([h, items]) => `<h3>${esc(h)}</h3><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`).join("")}
+            <label>우리 메모${input("guide", g.id, "memo", { kind: "area", placeholder: "알아본 내용을 적어 두세요" })}</label>
+          </section>`).join("")}`;
+      },
+    },
+
+    settings: {
+      render() {
+        return `<header class="page"><h1>설정</h1></header>
+          <section class="card"><h2>둘이 함께 쓰기 (동기화)</h2>
+            <p>입력한 내용은 이 기기에 저장돼요. 아래를 연결하면 <b>비공개</b> GitHub 저장소를 통해 두 사람의 기기가 같은 내용을 봐요.</p>
+            <ol>
+              <li>GitHub → Settings → Developer settings → Fine-grained tokens 에서 새 토큰 만들기</li>
+              <li>Repository access: 데이터 저장소 <b>하나만</b> 선택</li>
+              <li>Permissions → Contents: <b>Read and write</b></li>
+              <li>두 기기에 같은 저장소 이름과 토큰 넣기</li>
+            </ol>
+            <form class="stack" data-connect>
+              <label>데이터 저장소 (계정/이름)<input name="repo" required pattern="[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+" value="${esc(local.repo || defaultRepo())}" placeholder="account/wedding-plan-data"></label>
+              <label>토큰<input name="token" type="password" ${local.token ? "" : "required"} autocomplete="off" placeholder="${local.token ? "저장됨 (바꾸려면 새로 입력)" : "github_pat_..."}"></label>
+              <div class="row"><button>연결하고 맞추기</button>${local.token ? '<button type="button" class="ghost" data-disconnect>연결 끊기</button>' : ""}</div>
+            </form>
+            <p class="hint">토큰은 비밀번호처럼 다뤄 주세요. 이 브라우저에만 저장되고 GitHub 말고는 어디에도 보내지 않아요.</p>
+          </section>
+          <section class="card"><h2>백업</h2>
+            <p>파일로 내려받아 보관하거나, 상대가 보낸 파일을 합칠 수 있어요. 같은 칸은 나중에 고친 쪽이 남아요.</p>
+            <div class="row">
+              <button type="button" data-export>백업 파일 받기</button>
+              <label class="file">백업 파일 합치기<input type="file" accept="application/json,.json" data-import></label>
+            </div>
+          </section>`;
+      },
+    },
+  };
+
+  // github.io 에서 열었다면 "계정/wedding-plan-data" 를 기본값으로 쓴다.
+  function defaultRepo() {
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/);
+    return m ? `${m[1]}/wedding-plan-data` : "";
+  }
+
+  // ---------- 그리기 ----------
+  let pendingRender = false;
+
+  const route = () => {
+    const h = location.hash.slice(1) || "home";
+    const name = h.startsWith("guide-") ? "guide" : h;
+    return { name: VIEWS[name] ? name : "home", anchor: h.startsWith("guide-") ? h : "" };
+  };
+
+  function refreshLive() {
+    const live = VIEWS[route().name].live;
+    if (!live) return;
+    for (const [id, html] of Object.entries(live())) {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    }
+  }
+
+  // 글을 쓰는 중에는 화면을 갈아엎지 않는다.
+  const typing = () => {
+    const el = document.activeElement;
+    return main.contains(el) && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && !["checkbox", "file", "submit"].includes(el.type)));
+  };
+
+  function render() {
+    if (typing()) { pendingRender = true; refreshLive(); return; }
+    pendingRender = false;
+    const { name } = route();
+    main.innerHTML = VIEWS[name].render();
+    refreshLive();
+    document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${name}`));
+  }
+
+  function navigate() {
+    document.activeElement?.blur?.();
+    render();
+    const { anchor } = route();
+    if (anchor) document.getElementById(anchor)?.scrollIntoView();
+    else scrollTo(0, 0);
+  }
+
+  // ---------- 동기화 ----------
+  let syncing = false;
+  let again = false;
+  let timer;
+
+  const badge = (text, cls = "") => { syncBadge.textContent = text; syncBadge.className = cls; };
+
+  async function sync() {
+    if (!local.token || !local.repo) { badge("이 기기에만 저장"); return; }
+    if (syncing) { again = true; return; }
+    syncing = true;
+    badge("맞추는 중…");
+    try {
+      if (await Store.syncWithGitHub(store, local)) render();
+      badge("동기화됨", "ok");
+    } catch (e) {
+      badge(e.status ? e.message : "연결 실패 · 이 기기에는 저장됨", "warn");
+    } finally {
+      syncing = false;
+      if (again) { again = false; scheduleSync(); }
+    }
+  }
+
+  function scheduleSync(delay = 3000) {
+    clearTimeout(timer);
+    timer = setTimeout(sync, delay);
+  }
+
+  // ---------- 이벤트 ----------
+  function write(el) {
+    const [type, id, field] = el.dataset.k.split("/");
+    store.set(type, id, field, el.type === "checkbox" ? el.checked : el.value);
+  }
+
+  store.onLocalChange(() => { if (local.token) scheduleSync(); });
+
+  main.addEventListener("input", (e) => {
+    if (!e.target.dataset.k) return;
+    write(e.target);
+    refreshLive();
+  });
+
+  main.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.dataset.k) {
+      write(el);
+      if (el.type === "checkbox" || el.tagName === "SELECT") render();
+      else pendingRender = true;
+    } else if (el.matches("[data-import]") && el.files[0]) {
+      el.files[0].text().then((text) => {
+        const data = Store.clean(JSON.parse(text));
+        if (!Object.keys(data).length) throw new Error("empty");
+        store.absorb(data);
+        scheduleSync(0);
+        alert("백업 내용을 합쳤어요.");
+      }).catch(() => alert("읽을 수 없는 파일이에요."));
+      el.value = "";
+    }
+  });
+
+  main.addEventListener("focusout", () => setTimeout(() => { if (pendingRender && !typing()) render(); }, 150));
+
+  main.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const values = Object.fromEntries(new FormData(form));
+    if (form.matches("[data-connect]")) {
+      local.repo = values.repo.trim();
+      local.token = values.token.trim() || local.token;
+      saveLocal();
+      document.activeElement.blur();
+      render();
+      sync();
+      return;
+    }
+    const type = form.dataset.add;
+    const id = newId();
+    if (type === "task") values.before = TASKS.find((t) => t.phase === values.phase).before;
+    if (["task", "budget", "decision"].includes(type)) values.custom = true;
+    for (const [field, value] of Object.entries(values)) store.set(type, id, field, value);
+    document.activeElement.blur();
+    render();
+  });
+
+  main.addEventListener("click", (e) => {
+    const el = e.target.closest("button");
+    if (!el) return;
+    if (el.matches("[data-del]")) {
+      // 두 번 눌러야 지워진다.
+      if (!el.classList.contains("sure")) {
+        el.classList.add("sure");
+        el.textContent = "한 번 더";
+        setTimeout(() => { el.classList.remove("sure"); el.textContent = "삭제"; }, 3000);
+        return;
+      }
+      store.remove(...el.dataset.del.split("/"));
+      render();
+    } else if (el.dataset.filter) {
+      local.filter = el.dataset.filter;
+      saveLocal();
+      render();
+    } else if (el.matches("[data-disconnect]")) {
+      delete local.token;
+      saveLocal();
+      badge("이 기기에만 저장");
+      render();
+    } else if (el.matches("[data-export]")) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(store.all(), null, 1)], { type: "application/json" }));
+      a.download = `wedding-plan-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+  });
+
+  // 같은 기기의 다른 탭에서 고친 내용 반영
+  addEventListener("storage", (e) => {
+    if (e.key === DATA_KEY && e.newValue && store.absorb(JSON.parse(e.newValue))) render();
+  });
+  addEventListener("hashchange", navigate);
+  document.addEventListener("visibilitychange", () => sync());
+  setInterval(() => { if (document.visibilityState === "visible" && local.token) sync(); }, 45000);
+
+  navigate();
+  sync();
+})();
