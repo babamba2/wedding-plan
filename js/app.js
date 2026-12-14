@@ -3,7 +3,7 @@
 
   const DATA_KEY = "wedding-plan:data";
   const LOCAL_KEY = "wedding-plan:local"; // 이 기기에만 남는 설정 (토큰 포함)
-  const { TASKS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES } = window.Content;
+  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES } = window.Content;
 
   const main = document.getElementById("main");
   const syncBadge = document.getElementById("sync");
@@ -46,7 +46,9 @@
     return toIso(d);
   }
 
-  const dueDate = (before) => dueIso(before).split("-").map(Number).join(".").replace(/^0$/, "");
+  const shortDate = (iso) => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8))}`;
+  const longDate = (iso) => `${iso.slice(0, 4)}.${shortDate(iso)}`;
+  const isLate = (t) => !t.done && isIso(t.date) && t.date < toIso(new Date());
 
   // 입력칸. data-k 가 저장 위치다.
   function input(type, id, field, { kind = "text", placeholder = "", label = "", cls = "" } = {}) {
@@ -80,10 +82,14 @@
   function tasks() {
     const builtIn = TASKS.filter((t) => !store.get("task", t.id, "_del", false));
     const custom = store.ids("task").filter((id) => store.get("task", id, "custom", false)).map((id) => ({
-      id, custom: true, title: store.get("task", id, "title"), tip: "",
+      id, custom: true, title: store.get("task", id, "title"), act: store.get("task", id, "title"), tip: "",
       before: num(store.get("task", id, "before", 30)), phase: store.get("task", id, "phase"),
     }));
-    return [...builtIn, ...custom].map((t) => ({ ...t, done: store.get("task", t.id, "done", false) === true }));
+    // 직접 바꾼 날짜가 있으면 그것, 없으면 예식일에서 계산한 권장일
+    return [...builtIn, ...custom]
+      .map((t) => ({ ...t, done: store.get("task", t.id, "done", false) === true,
+        date: store.get("task", t.id, "date") || dueIso(t.before) }))
+      .sort((x, y) => x.date.localeCompare(y.date) || y.before - x.before);
   }
 
   function budgetRows() {
@@ -144,18 +150,19 @@
   // 날짜별 일정: 예식, 직접 넣은 일정, 업체 방문, 할 일 마감
   function calendarItems() {
     const items = [];
-    if (meta("date")) items.push({ date: meta("date"), kind: "wedding", title: venue() ? `결혼식 · ${venue()}` : "결혼식" });
+    if (meta("date")) items.push({ uid: "wedding", date: meta("date"), kind: "wedding", title: venue() ? `결혼식 · ${venue()}` : "결혼식" });
     for (const id of store.ids("event")) {
-      items.push({ date: store.get("event", id, "date"), kind: "event", id,
+      items.push({ uid: id, date: store.get("event", id, "date"), kind: "event", id,
         title: store.get("event", id, "title"), time: store.get("event", id, "time") });
     }
     for (const id of store.ids("vendor")) {
       if (store.get("vendor", id, "status") === "제외") continue;
-      items.push({ date: store.get("vendor", id, "visit"), kind: "vendor", href: "#vendors",
+      items.push({ uid: id, date: store.get("vendor", id, "visit"), kind: "vendor", href: "#vendors",
         title: `${store.get("vendor", id, "type")} · ${store.get("vendor", id, "name")}` });
     }
-    if (meta("date")) {
-      for (const t of tasks()) items.push({ date: dueIso(t.before), kind: "task", href: "#checklist", title: t.title, done: t.done });
+    for (const t of tasks()) {
+      items.push({ uid: t.id, id: t.id, date: t.date, kind: "task", href: "#checklist",
+        title: t.act, note: t.tip, done: t.done, must: t.must });
     }
     const order = ["wedding", "event", "vendor", "task"];
     return items.filter((i) => isIso(i.date)).sort((x, y) => x.date.localeCompare(y.date) ||
@@ -166,9 +173,33 @@
   let month = toIso(new Date()).slice(0, 7);
   let picked = toIso(new Date());
 
-  const agenda = (i) => `<li class="${i.done ? "done" : ""}"><span class="kind ${i.kind}">${KIND[i.kind]}</span>
-    <span class="what">${i.href ? `<a href="${i.href}">${esc(i.title)}</a>` : esc(i.title)}${i.time ? ` <small>${esc(i.time)}</small>` : ""}</span>
-    <small>${Number(i.date.slice(5, 7))}.${Number(i.date.slice(8))}${meta("date") ? ` · <b>${dLabelFor(i.date)}</b>` : ""}</small></li>`;
+  // 권장일이 지난 할 일은 지난 날짜 대신 오늘에 담아야 알림을 받는다.
+  const forPhone = (i) => (i.kind === "task" && isLate(i)
+    ? { ...i, date: toIso(new Date()), title: `[서둘러요] ${i.title}` } : i);
+
+  // 캘박 버튼: 구글 캘린더 링크와 휴대폰용 파일
+  const calbak = (i) => `<span class="calbak">
+    <a href="${esc(Ics.googleUrl(forPhone(i)))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(i.title)} 구글 캘린더에 추가">구글</a>
+    <button type="button" data-ics="${esc(i.uid)}" aria-label="${esc(i.title)} 휴대폰 캘린더 파일 받기">캘박</button></span>`;
+
+  const agenda = (i) => `<li class="${i.done ? "done" : ""} ${isLate(i) && i.kind === "task" ? "late" : ""}">
+    ${i.kind === "task" ? `<input type="checkbox" data-k="task/${i.id}/done" aria-label="${esc(i.title)} 완료" ${i.done ? "checked" : ""}>` : ""}
+    <span class="kind ${i.kind}">${i.kind === "task" ? "권장" : KIND[i.kind]}</span>
+    <span class="what">${i.must ? '<b class="star">★</b> ' : ""}${i.href ? `<a href="${i.href}">${esc(i.title)}</a>` : esc(i.title)}${i.time ? ` <small>${esc(i.time)}</small>` : ""}</span>
+    <small>${longDate(i.date)}${meta("date") ? ` · <b>${dLabelFor(i.date)}</b>` : ""}</small>${calbak(i)}</li>`;
+
+  function download(name, text, type) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  // 오늘 이후의 끝나지 않은 일정
+  const ahead = () => calendarItems().filter((i) => !i.done && i.date >= toIso(new Date()));
+  // 캘박할 것: 위 일정에 밀린 할 일을 더한다.
+  const toExport = () => [...calendarItems().filter((i) => i.kind === "task" && isLate(i)), ...ahead()].map(forPhone);
 
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
@@ -186,7 +217,7 @@
             ${d ? "" : '<p class="hint">예식일을 넣으면 할 일마다 마감 날짜가 표시돼요.</p>'}
           </section>
           <div id="summary" class="grid"></div>
-          <section class="card"><h2>지금 해야 할 일</h2><ul id="next" class="next"></ul></section>
+          <section class="card"><h2>놓치지 마세요</h2><p id="late"></p><ul id="next" class="next"></ul></section>
           <section class="card"><h2>우리의 약속 · 메모</h2>
             ${input("meta", "main", "memo", { kind: "area", placeholder: "서로에게 남기는 말, 잊지 말아야 할 것", label: "메모" })}
           </section>`;
@@ -201,7 +232,8 @@
         const qs = decisions();
         const agreed = qs.filter((q) => decisionState(q.id)[0] === "done").length;
         const talk = qs.filter((q) => decisionState(q.id)[0] === "talk").length;
-        const next = list.filter((t) => !t.done).sort((x, y) => y.before - x.before).slice(0, 6);
+        const next = list.filter((t) => !t.done).slice(0, 8);
+        const lateCount = list.filter(isLate).length;
         return {
           hero: `<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
             <p class="dday">${n === null ? "D-000" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}</p>` : ""}`,
@@ -209,11 +241,10 @@
             <a class="card stat" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
             <a class="card stat" href="#budget"><h3>예산</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>${b.target ? `목표 ${won(b.target)}` : "목표 금액을 정해 주세요"}</small></a>
             <a class="card stat" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
-          next: next.map((t) => {
-            const late = n !== null && n < t.before;
-            return `<li class="${late ? "late" : ""}"><a href="#checklist">${esc(t.title)}</a>
-              <small>${late ? "서둘러요 · " : ""}${esc(dueDate(t.before) ? `${dueDate(t.before)}까지` : t.phase)}</small></li>`;
-          }).join("") || "<li>모두 끝냈어요. 축하해요!</li>",
+          late: lateCount ? `<a class="warn" href="#calendar">권장일이 지난 일이 ${lateCount}개 있어요. 확인하기 →</a>`
+            : meta("date") ? "" : "예식일을 넣으면 권장 날짜가 채워져요.",
+          next: next.map((t) => `<li class="${isLate(t) ? "late" : ""}"><a href="#calendar">${t.must ? '<b class="star">★</b> ' : ""}${esc(t.act)}</a>
+              <small>${isLate(t) ? "서둘러요 · " : ""}${esc(t.date ? `${longDate(t.date)}까지` : t.phase)}</small></li>`).join("") || "<li>모두 끝냈어요. 축하해요!</li>",
         };
       },
     },
@@ -237,10 +268,21 @@
             ${list.length > 2 ? `<i>+${list.length - 2}</i>` : ""}</button>`);
         }
         const selected = items.filter((i) => i.date === picked);
-        const upcoming = items.filter((i) => i.date >= today && !i.done).slice(0, 10);
+        const late = items.filter((i) => i.kind === "task" && isLate(i)).sort((a, b) => b.must - a.must);
+        const soon = ahead().slice(0, 5);
         const n = dday();
         return `<header class="page"><h1>캘린더</h1>
             <p>${n === null ? '<a href="#home">홈에서 예식일을 넣으면</a> 날짜마다 D-day가 표시돼요.' : `예식까지 <b class="big">${dLabel(n)}</b>`}</p></header>
+          ${meta("date") ? "" : '<section class="card alert"><b>예식일을 먼저 넣어 주세요.</b><p>예식일이 있어야 "언제 무엇을 예약할지" 권장 날짜가 캘린더에 채워져요.</p><a href="#home">예식일 넣기 →</a></section>'}
+          ${late.length ? `<section class="card alert"><h2>지금 바로 챙기세요 · 권장일이 지난 일 ${late.length}개</h2>
+            <p class="hint">이미 끝낸 일은 체크하면 사라져요. ★ 는 놓치면 곤란한 일이에요.</p>
+            <ul class="agenda">${late.slice(0, 5).map(agenda).join("")}</ul>
+            ${late.length > 5 ? `<a href="#checklist">외 ${late.length - 5}개 모두 보기 →</a>` : ""}</section>` : ""}
+          <section class="card"><h2>다음에 할 일</h2>
+            <ul class="agenda">${soon.map(agenda).join("") || '<li class="hint">예정된 일정이 없어요.</li>'}</ul>
+            ${toExport().length ? `<button type="button" data-ics="all">남은 일정 ${toExport().length}개 모두 캘박</button>
+              <p class="hint">받은 파일을 열면 아이폰·갤럭시 캘린더에 한 번에 들어가요. 전날 알림도 함께 설정돼요. 날짜를 바꾼 뒤에는 다시 받아 주세요.</p>` : ""}
+          </section>
           <section class="card calendar">
             <div class="month">
               <button type="button" class="ghost" data-month="-1" aria-label="이전 달">‹</button>
@@ -266,9 +308,7 @@
               <input name="time" type="time" aria-label="시간">
               <button>추가</button>
             </form>
-          </section>
-          <section class="card"><h2>다가오는 일정</h2>
-            <ul class="agenda">${upcoming.map(agenda).join("") || '<li class="hint">예정된 일정이 없어요.</li>'}</ul></section>`;
+          </section>`;
       },
     },
 
@@ -278,17 +318,16 @@
         const filter = local.filter || "all";
         const shown = all.filter((t) => filter === "all" || (filter === "open" ? !t.done : store.get("task", t.id, "owner", "both") === filter));
         const phases = [...new Set([...TASKS.map((t) => t.phase), ...all.map((t) => t.phase)])];
-        const n = dday();
         const chips = [["all", "전체"], ["open", "남은 일"], ["groom", groom()], ["bride", bride()], ["both", "함께"]]
           .map(([v, l]) => `<button type="button" class="chip ${v === filter ? "on" : ""}" data-filter="${v}">${esc(l)}</button>`).join("");
         const groups = phases.map((p) => {
           const items = shown.filter((t) => t.phase === p);
           if (!items.length) return "";
-          const before = items[0].before;
-          return `<section class="card"><h2>${esc(p)} <small>${before >= 0 ? esc(dueDate(before)) : ""}</small></h2>${items.map((t) => `
-            <div class="task ${t.done ? "done" : ""} ${!t.done && n !== null && n < t.before ? "late" : ""}">
+          return `<section class="card"><h2>${esc(p)}</h2>${items.map((t) => `
+            <div class="task ${t.done ? "done" : ""} ${isLate(t) ? "late" : ""}">
               ${input("task", t.id, "done", { kind: "check", label: `${t.title} 완료` })}
-              <div class="body"><p>${esc(t.title)}</p>${t.tip ? `<small>${esc(t.tip)}</small>` : ""}
+              <div class="body"><p>${t.must ? '<b class="star">★</b> ' : ""}${esc(t.title)}</p>${t.tip ? `<small>${esc(t.tip)}</small>` : ""}
+                <label class="due">권장일 <input type="date" data-k="task/${t.id}/date" value="${esc(t.date)}"></label>
                 ${input("task", t.id, "note", { placeholder: "메모", cls: "note" })}</div>
               ${ownerSelect(t.id)}
               ${delButton("task", t.id)}
@@ -609,7 +648,7 @@
     }
     const type = form.dataset.add;
     const id = newId();
-    if (type === "task") values.before = TASKS.find((t) => t.phase === values.phase).before;
+    if (type === "task") values.before = PHASE_DAYS[values.phase];
     if (["task", "budget", "decision"].includes(type)) values.custom = true;
     for (const [field, value] of Object.entries(values)) store.set(type, id, field, value);
     if (type === "event") {
@@ -633,6 +672,10 @@
       }
       store.remove(...el.dataset.del.split("/"));
       render();
+    } else if (el.dataset.ics) {
+      const all = el.dataset.ics === "all";
+      const list = all ? toExport() : calendarItems().filter((i) => i.uid === el.dataset.ics).map(forPhone);
+      download(all ? "wedding-plan.ics" : `${el.dataset.ics}.ics`, Ics.buildIcs(list), "text/calendar;charset=utf-8");
     } else if (el.dataset.day) {
       picked = el.dataset.day;
       render();
@@ -655,11 +698,7 @@
       badge("이 기기에만 저장");
       render();
     } else if (el.matches("[data-export]")) {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(store.all(), null, 1)], { type: "application/json" }));
-      a.download = `wedding-plan-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      download(`wedding-plan-${toIso(new Date())}.json`, JSON.stringify(store.all(), null, 1), "application/json");
     }
   });
 
