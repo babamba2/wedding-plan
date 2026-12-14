@@ -990,14 +990,14 @@
       },
     },
 
-    settings: {
+    admin: {
       render() {
-        return `<header class="page"><h1>설정</h1></header>
-          <section class="card"><h2>테마</h2>
-            <p class="hint">이 기기에만 적용돼요. 신랑과 신부가 서로 다르게 골라도 돼요.</p>
-            <div class="themes">${themes().map(([id, name, ...colors]) => `<button type="button" data-theme-pick="${id}" class="${currentTheme() === id ? "on" : ""}" aria-pressed="${currentTheme() === id}">
-              <i>${colors.map((c) => `<span style="background:${c}"></span>`).join("")}</i>${name}</button>`).join("")}</div>
-          </section>
+        const head = '<header class="page"><h1>관리자</h1><p>동기화 연결과 비밀번호를 관리해요.</p></header>';
+        if (!adminOpen()) return `${head}<section class="card"><form class="stack" data-admin>
+            <label>관리자 비밀번호<input name="pw" type="password" inputmode="numeric" required autocomplete="off"></label>
+            <button>열기</button><p class="warn" id="adminError"></p>
+          </form></section>`;
+        return `${head}
           <section class="card"><h2>둘이 함께 쓰기 (동기화)</h2>
             <p>입력한 내용은 이 기기에 저장돼요. 아래를 연결하면 <b>비공개</b> GitHub 저장소를 통해 두 사람의 기기가 같은 내용을 봐요.</p>
             <ol>
@@ -1021,11 +1021,22 @@
               <button>비밀번호 저장</button>
             </form>
           </section>`}
+          <p><button type="button" class="ghost" data-admin-close>관리자 화면 닫기</button></p>`;
+      },
+    },
+    settings: {
+      render() {
+        return `<header class="page"><h1>설정</h1></header>
+          <section class="card"><h2>테마</h2>
+            <p class="hint">이 기기에만 적용돼요. 신랑과 신부가 서로 다르게 골라도 돼요.</p>
+            <div class="themes">${themes().map(([id, name, ...colors]) => `<button type="button" data-theme-pick="${id}" class="${currentTheme() === id ? "on" : ""}" aria-pressed="${currentTheme() === id}">
+              <i>${colors.map((c) => `<span style="background:${c}"></span>`).join("")}</i>${name}</button>`).join("")}</div>
+          </section>
           <section class="card"><h2>휴대폰에서 쓰기</h2>
             <ul>
               <li><b>아이폰(Safari)</b>: 공유 버튼 → 홈 화면에 추가</li>
               <li><b>갤럭시(삼성 인터넷)</b>: 메뉴(≡) → 현재 페이지 추가 → 홈 화면</li>
-              <li>홈 화면에서 연 뒤 저장이 비어 있으면 토큰을 한 번 더 넣어 주세요. 아이폰은 Safari와 저장 공간이 달라요.</li>
+              <li>홈 화면에서 연 뒤 저장이 비어 있으면 비밀번호를 한 번 더 넣어 주세요. 아이폰은 Safari와 저장 공간이 달라요.</li>
               <li>캘박 파일은 받은 뒤 열어서 캘린더에 추가해요. 홈 화면 앱에서 안 되면 Safari에서 해 주세요.</li>
             </ul>
           </section>
@@ -1035,7 +1046,8 @@
               <button type="button" data-export>백업 파일 받기</button>
               <label class="file">백업 파일 합치기<input type="file" accept="application/json,.json" data-import></label>
             </div>
-          </section>`;
+          </section>
+          <p><a href="#admin">관리자 화면 (동기화·비밀번호) →</a></p>`;
       },
     },
   };
@@ -1146,7 +1158,16 @@
   }
 
   const noToken = () => !local.token || !local.repo;
-  const NO_TOKEN = 'GitHub 토큰이 없어요. <a href="#settings">설정에서 토큰 넣기</a>';
+  const NO_TOKEN = 'GitHub 토큰이 없어요. <a href="#admin">관리자 화면에서 연결하기</a>';
+
+  // 관리자 화면 잠금. 화면만 가리는 장치이고, 이 탭을 닫으면 다시 잠긴다.
+  const ADMIN_HASH = "a1094d36088680e4ec53cc4d35d319ee506ec44f6c8661c8334dddc8025e1979";
+  const ADMIN_KEY = "wedding-plan:admin";
+  const adminOpen = () => { try { return sessionStorage.getItem(ADMIN_KEY) === "1"; } catch { return false; } };
+  async function checkAdmin(pw) {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`wedding-plan-admin:${pw}`));
+    return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("") === ADMIN_HASH;
+  }
 
   async function save() {
     document.activeElement?.blur?.();
@@ -1335,6 +1356,15 @@
     e.preventDefault();
     const form = e.target;
     const values = Object.fromEntries(new FormData(form));
+    if (form.matches("[data-admin]")) {
+      checkAdmin(values.pw).then((ok) => {
+        if (!ok) { document.getElementById("adminError").textContent = "비밀번호가 달라요."; form.reset(); return; }
+        try { sessionStorage.setItem(ADMIN_KEY, "1"); } catch { /* 이번 화면에서만 연다 */ }
+        document.activeElement.blur();
+        render();
+      });
+      return;
+    }
     if (form.matches("[data-connect]")) {
       local.repo = values.repo.trim();
       local.token = values.token.trim() || local.token;
@@ -1441,6 +1471,9 @@
       local.filter = el.dataset.filter;
       saveLocal();
       render();
+    } else if (el.matches("[data-admin-close]")) {
+      try { sessionStorage.removeItem(ADMIN_KEY); } catch { /* 무시 */ }
+      location.hash = "settings";
     } else if (el.matches("[data-disconnect]")) {
       delete local.token;
       stickers = [];
