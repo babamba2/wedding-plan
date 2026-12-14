@@ -441,3 +441,22 @@ header.page:has(.corner) { padding-right: 96px; min-height: 88px; }
 :root[data-theme="bunny"] .hero:has(.scene) .buddy.bun.g { left: calc(50% - clamp(118px, 33vw, 186px)); transform: rotate(-3deg); }
 :root[data-theme="bunny"] .hero:has(.scene) .buddy.bun.b { right: calc(50% - clamp(118px, 33vw, 186px)); transform: rotate(3deg); }
 :root[data-theme="bunny"] .hero img.buddy.cut { object-fit: contain; border-width: 4px; border-radius: 46%; }
+
+/* ---------- 배경음악 플레이어 (머리말 오른쪽) ---------- */
+.player { display: inline-flex; align-items: center; gap: 2px; flex: none; padding: 2px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line); }
+.player[hidden] { display: none; }
+.player button { display: grid; place-items: center; min-height: 0; width: 30px; height: 30px; padding: 0; border-radius: 50%; background: transparent; color: var(--ink); }
+.player svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.player [data-music="prev"] svg path:last-child, .player [data-music="next"] svg path:last-child { fill: currentColor; }
+.player [data-music="toggle"] { background: var(--action); color: var(--on-action); }
+.player [data-music="toggle"] .spk { fill: currentColor; }
+.player [data-music="toggle"]:not(.on) { background: transparent; color: var(--sub); }
+.player [data-music="toggle"].on .mute, .player [data-music="toggle"]:not(.on) .wave { display: none; }
+.player span { font-size: .68rem; font-weight: 800; color: var(--sub); font-variant-numeric: tabular-nums; min-width: 2.2em; text-align: center; }
+:root[data-theme="bunny"] .player { background: #fff; border: 2px solid var(--ink); }
+@media (max-width: 600px) {
+  .top { gap: 6px; padding-left: 12px; padding-right: 12px; }
+  #sync { font-size: 0; }
+  #sync::before { font-size: .8rem; }
+  .player span { display: none; }
+}
