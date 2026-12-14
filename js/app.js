@@ -246,27 +246,39 @@
       .map((r) => `- ${r.name}: ${[store.get("role", r.id, "person"), store.get("role", r.id, "phone"), store.get("role", r.id, "memo")].filter(Boolean).join(" / ")}`),
   ].join("\n");
 
+  // 홈 D-day 뒤의 구름과 두 사람 스티커
+  const buddy = (cls) => `<svg class="buddy ${cls}" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="30"/><circle cx="50" cy="22" r="18"/><circle cx="77" cy="42" r="18"/><circle cx="67" cy="74" r="18"/>
+    <circle cx="33" cy="74" r="18"/><circle cx="23" cy="42" r="18"/>
+    <ellipse class="eye" cx="41" cy="48" rx="5" ry="9"/><ellipse class="eye" cx="59" cy="48" rx="5" ry="9"/></svg>`;
+  const SKY = `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
+    <ellipse cx="330" cy="165" rx="290" ry="75"/><circle cx="170" cy="135" r="75"/><circle cx="285" cy="100" r="95"/>
+    <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`;
+  let infoOpen = false;
+
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
   const VIEWS = {
     home: {
       render() {
         const d = meta("date");
-        return `<section class="hero">
-            <div id="hero"></div>
+        return `<section class="hero"><div id="hero"></div></section>
+          <div id="week" class="strip"></div>
+          <section class="card urgent"><h2>놓치지 마세요</h2><p id="late"></p><ul id="next" class="next"></ul></section>
+          <div id="summary" class="grid bento"></div>
+          <details class="card" id="info" ${infoOpen || !d ? "open" : ""}><summary>예식 정보 수정</summary>
             <div class="row">
-              <label>${esc(groom())} 이름 ${input("meta", "main", "groom", { placeholder: "신랑 이름" })}</label>
-              <label>${esc(bride())} 이름 ${input("meta", "main", "bride", { placeholder: "신부 이름" })}</label>
+              <label>신랑 이름 ${input("meta", "main", "groom", { placeholder: "신랑 이름" })}</label>
+              <label>신부 이름 ${input("meta", "main", "bride", { placeholder: "신부 이름" })}</label>
               <label>예식일 ${input("meta", "main", "date", { kind: "date", label: "예식일" })}</label>
               <label>예식 시간 ${input("meta", "main", "time", { kind: "time", label: "예식 시간" })}</label>
             </div>
             ${d ? "" : '<p class="hint">예식일을 넣으면 할 일마다 마감 날짜가 표시돼요.</p>'}
-          </section>
-          <div id="summary" class="grid"></div>
-          <section class="card"><h2>놓치지 마세요</h2><p id="late"></p><ul id="next" class="next"></ul></section>
+          </details>
           <section class="card"><h2>우리의 약속 · 메모</h2>
             ${input("meta", "main", "memo", { kind: "area", placeholder: "서로에게 남기는 말, 잊지 말아야 할 것", label: "메모" })}
-          </section>`;
+          </section>
+          <footer class="sign" id="sign"></footer>`;
       },
       live() {
         const n = dday();
@@ -278,15 +290,29 @@
         const qs = decisions();
         const agreed = qs.filter((q) => decisionState(q.id)[0] === "done").length;
         const talk = qs.filter((q) => decisionState(q.id)[0] === "talk").length;
-        const next = list.filter((t) => !t.done).slice(0, 8);
+        const next = list.filter((t) => !t.done).slice(0, 4);
+        const items = calendarItems();
+        const today = toDate(toIso(new Date()));
+        const week = Array.from({ length: 7 }, (_, i) => {
+          const day = new Date(today);
+          day.setDate(today.getDate() + i);
+          const iso = toIso(day);
+          const kinds = items.filter((x) => x.date === iso && !x.done).slice(0, 3);
+          const name = ["일", "월", "화", "수", "목", "금", "토"][day.getDay()];
+          return `<button type="button" data-week="${iso}" class="${i ? "" : "today"} ${day.getDay() === 0 ? "sun" : ""}"
+            aria-label="${day.getMonth() + 1}월 ${day.getDate()}일 ${name}요일 일정 ${kinds.length}개">
+            <b>${day.getDate()}</b><small>${i ? name : "오늘"}</small><span class="dots">${kinds.map((k) => `<i class="${k.kind}"></i>`).join("")}</span></button>`;
+        }).join("");
         const lateCount = list.filter(isLate).length + payments().filter(isLate).length;
         return {
-          hero: `<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
-            <p class="dday">${n === null ? "D-???" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}${meta("time") ? ` · ${esc(meta("time"))}` : ""}</p>` : ""}`,
-          summary: `<a class="card stat" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
-            <a class="card stat" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
-            <a class="card stat" href="#budget"><h3>비용</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>낸 돈 ${won(b.paid)}${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
-            <a class="card stat" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
+          week,
+          sign: `<b>${esc(groom())} ♥ ${esc(bride())}</b><span>${meta("date") ? esc(`${longDate(meta("date"))} ${meta("time")} ${venue()}`) : "우리 결혼 플랜"}</span>`,
+          hero: `<div class="sky">${SKY}<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
+            <p class="dday">${n === null ? "D-???" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}${meta("time") ? ` · ${esc(meta("time"))}` : ""}</p>` : ""}</div>`,
+          summary: `<a class="card stat t-check" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
+            <a class="card stat t-decide" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
+            <a class="card stat t-cost" href="#budget"><h3>비용</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>낸 돈 ${won(b.paid)}${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
+            <a class="card stat t-guest" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
           late: lateCount ? `<a class="warn" href="#calendar">권장일이 지난 일이 ${lateCount}개 있어요. 확인하기 →</a>`
             : meta("date") ? "" : "예식일을 넣으면 권장 날짜가 채워져요.",
           next: next.map((t) => `<li class="${isLate(t) ? "late" : ""}"><a href="#calendar">${t.must ? '<b class="star">★</b> ' : ""}${esc(t.act)}</a>
@@ -696,10 +722,26 @@
     main.innerHTML = VIEWS[name].render();
     refreshLive();
     document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${name}`));
+    moreButton.classList.toggle("on", Boolean(nav.querySelector("a.extra.on")));
   }
 
+  const nav = document.querySelector("nav");
+  const moreButton = nav.querySelector(".morebtn");
+  const openMenu = (open) => {
+    nav.classList.toggle("open", open);
+    moreButton.setAttribute("aria-expanded", String(open));
+  };
+  moreButton.addEventListener("click", () => openMenu(!nav.classList.contains("open")));
+  addEventListener("click", (e) => { if (!nav.contains(e.target)) openMenu(false); });
+  main.addEventListener("toggle", (e) => { if (e.target.id === "info") infoOpen = e.target.open; }, true);
+
   function navigate() {
+    openMenu(false);
     document.activeElement?.blur?.();
+    // 화면을 옮길 때만 등장 효과를 준다. 입력 중 다시 그릴 때는 주지 않는다.
+    main.classList.add("enter");
+    clearTimeout(navigate.timer);
+    navigate.timer = setTimeout(() => main.classList.remove("enter"), 700);
     render();
     const { anchor } = route();
     if (anchor) document.getElementById(anchor)?.scrollIntoView();
@@ -825,6 +867,10 @@
       const all = el.dataset.ics === "all";
       const list = all ? toExport() : calendarItems().filter((i) => i.uid === el.dataset.ics).map(forPhone);
       download(all ? "wedding-plan.ics" : `${el.dataset.ics}.ics`, Ics.buildIcs(list), "text/calendar;charset=utf-8");
+    } else if (el.dataset.week) {
+      picked = el.dataset.week;
+      month = picked.slice(0, 7);
+      location.hash = "calendar";
     } else if (el.dataset.day) {
       picked = el.dataset.day;
       render();
