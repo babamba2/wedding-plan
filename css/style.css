@@ -468,3 +468,17 @@ header.page:has(.corner) { padding-right: 96px; min-height: 88px; }
 .inv-picks .mini { display: block; width: 98px; height: 150px; overflow: hidden; border-radius: 10px; pointer-events: none; }
 .inv-picks .mini > .inv { width: 375px; zoom: .2613; }
 .inv-picks b { font-size: .78rem; }
+
+/* ---------- 신혼여행 지도 ---------- */
+.tripmap { display: block; width: 100%; height: 220px; border: 0; border-radius: 16px; margin-top: 12px; }
+details.map { margin: 8px 0 4px; }
+details.map summary { cursor: pointer; font-weight: 700; font-size: .9rem; min-height: 32px; }
+details.map iframe { display: block; width: 100%; height: 260px; border: 0; border-radius: 14px; margin-top: 6px; }
+.maplinks { display: flex; flex-wrap: wrap; gap: 12px; margin: 4px 0 8px; font-size: .88rem; font-weight: 700; }
+.trip-day { padding: 12px 0; border-top: 1px dashed var(--line, #ddd); }
+.trip-day:first-of-type { border-top: 0; }
+.trip-day h3 { margin: 0 0 6px; font-size: .95rem; }
+
+/* 저장하지 않은 수정이 있을 때 */
+#save.dirty { box-shadow: 0 0 0 3px var(--action, #e8833a); }
+#save.dirty::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: #e5484d; vertical-align: middle; }

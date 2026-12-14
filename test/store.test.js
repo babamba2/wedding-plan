@@ -126,3 +126,17 @@ test("저장 기록을 읽고, 권한이 없으면 실패한다", async () => {
   assert.deepStrictEqual(data, { "a/b/c": [1, 2] });
   await assert.rejects(listVersions(cfg, async () => ({ status: 401 })), /토큰/);
 });
+
+test("받기만 할 때는 올리지 않는다", async () => {
+  const gh = fakeGitHub();
+  const groom = createStore({}, null, () => 100);
+  const bride = createStore({}, null, () => 200);
+  groom.set("meta", "main", "memo", "먼저");
+  await syncWithGitHub(groom, cfg, gh.fetch);
+  const before = gh.sha;
+  bride.set("guest", "g1", "name", "친구");
+  assert.strictEqual(await syncWithGitHub(bride, cfg, gh.fetch, undefined, { push: false }), true);
+  assert.strictEqual(gh.sha, before);
+  assert.strictEqual(bride.all()["meta/main/memo"][0], "먼저");
+  assert.ok(!("guest/g1/name" in gh.data()));
+});

@@ -684,6 +684,13 @@
 
     trip: {
       render() {
+        // 지도는 펼칠 때만 불러온다. 장소 이름이 구글로 넘어가는 건 이때뿐이다.
+        const mapBox = (src, label) => (src ? `<details class="map"><summary>${label}</summary>
+            <iframe src="${esc(src)}" loading="lazy" referrerpolicy="no-referrer" title="${label}"></iframe></details>` : "");
+        const mapLinks = (q) => (String(q).trim() ? `<p class="maplinks"><a href="${esc(Maps.search(q))}" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>
+            <a href="${esc(Maps.directions(q))}" target="_blank" rel="noopener noreferrer">길찾기 ↗</a></p>` : "");
+        const picked = store.ids("dest").filter((id) => store.get("dest", id, "status") === "확정")
+          .map((id) => String(store.get("dest", id, "name"))).filter((n) => n.trim());
         const dests = store.ids("dest");
         const books = bookings().sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")));
         const nights = tripNights();
@@ -698,6 +705,7 @@
             <label>우리가 원하는 여행 ${input("meta", "main", "tripMemo", { kind: "area", placeholder: "휴식인지 관광인지, 꼭 하고 싶은 것, 피하고 싶은 것", label: "원하는 여행" })}</label>
             ${tripStart() ? '<p class="hint">출발일에 맞춘 할 일이 <a href="#checklist">체크리스트</a>와 <a href="#calendar">캘린더</a>에 들어갔어요.</p>'
               : '<p class="hint">출발일을 넣으면 항공·숙소를 언제 예약할지 캘린더가 알려줘요.</p>'}
+            ${picked.length ? `<iframe class="tripmap" src="${esc(Maps.embed(picked[0], 9))}" loading="lazy" referrerpolicy="no-referrer" title="${esc(picked[0])} 지도"></iframe>` : ""}
           </section>
 
           <h2 class="group">여행지 후보</h2>
@@ -714,6 +722,7 @@
                 <label>${esc(bride())} 점수${select("dest", id, "scoreBride", ["-", "1", "2", "3", "4", "5"], "신부 점수")}</label>
               </div>
               ${input("dest", id, "memo", { kind: "area", placeholder: "날씨·태풍, 직항 여부, 가고 싶은 이유", label: "메모" })}
+              ${mapBox(Maps.embed(store.get("dest", id, "name"), 8), "지도 보기")}${mapLinks(store.get("dest", id, "name"))}
               ${delButton("dest", id)}
             </section>`).join("")}</div>
 
@@ -739,6 +748,8 @@
                 <label>금액(만원)${input("book", b.id, "amount", { kind: "number" })}</label>
                 <label>예약번호${input("book", b.id, "ref", { placeholder: "예약번호" })}</label>
               </div>
+              <label>주소·장소${input("book", b.id, "place", { placeholder: "숙소 주소나 이름, 공항 이름" })}</label>
+              ${mapBox(Maps.embed(store.get("book", b.id, "place"), 15), "지도 보기")}${mapLinks(store.get("book", b.id, "place"))}
               <label>링크${input("book", b.id, "link", { kind: "url", placeholder: "https://" })}</label>
               ${/^https?:\/\//i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">링크 열기 ↗</a>` : ""}
               ${input("book", b.id, "memo", { kind: "area", placeholder: "체크인 시간, 포함 사항, 취소 규정", label: "메모" })}
@@ -747,8 +758,16 @@
           }).join("")}</div>
           ${books.length ? "" : '<p class="empty">아직 예약이 없어요. 알아보는 항공편·숙소부터 넣어 보세요.</p>'}
 
-          ${days.length ? `<section class="card"><h2>날짜별 일정</h2>${days.map((iso, i) => `
-            <label>${i + 1}일차 · ${shortDate(iso)}${input("day", iso.replace(/-/g, ""), "plan", { kind: "area", placeholder: "이동, 숙소, 하고 싶은 것", label: `${i + 1}일차 일정` })}</label>`).join("")}</section>` : ""}
+          ${days.length ? `<section class="card"><h2>날짜별 일정</h2>
+            <p class="hint">가는 곳을 순서대로 한 줄에 하나씩 적으면 그날 동선을 구글 지도로 볼 수 있어요.</p>${days.map((iso, i) => {
+              const key = iso.replace(/-/g, "");
+              const spots = Maps.stops(store.get("day", key, "places"));
+              return `<div class="trip-day"><h3>${i + 1}일차 · ${shortDate(iso)}</h3>
+                ${input("day", key, "plan", { kind: "area", placeholder: "이동, 숙소, 하고 싶은 것", label: `${i + 1}일차 일정` })}
+                <label>가는 곳${input("day", key, "places", { kind: "area", placeholder: "한 줄에 한 곳: 숙소, 가 볼 곳, 저녁 먹을 곳", label: `${i + 1}일차 가는 곳` })}</label>
+                ${spots.length ? `${mapBox(Maps.embedRoute(spots), spots.length > 1 ? `동선 지도 (${spots.length}곳)` : "지도 보기")}
+                <p class="maplinks"><a href="${esc(Maps.route(spots))}" target="_blank" rel="noopener noreferrer">${spots.length > 1 ? "구글 지도로 동선 열기" : "구글 지도"} ↗</a></p>` : ""}</div>`;
+            }).join("")}</section>` : ""}
 
           <section class="card"><h2>준비물</h2>
             <ul class="agenda">${packs().map((p) => `<li class="${store.get("pack", p.id, "done", false) === true ? "done" : ""}">
@@ -1005,7 +1024,7 @@
           </form></section>`;
         return `${head}
           <section class="card"><h2>둘이 함께 쓰기 (동기화)</h2>
-            <p>입력한 내용은 이 기기에 저장돼요. 아래를 연결하면 <b>비공개</b> GitHub 저장소를 통해 두 사람의 기기가 같은 내용을 봐요.</p>
+            <p>입력한 내용은 이 기기에 먼저 남고, 저장을 눌러야 올라가요. 아래를 연결하면 <b>비공개</b> GitHub 저장소를 통해 두 사람의 기기가 같은 내용을 봐요.</p>
             <ol>
               <li>GitHub → Settings → Developer settings → Fine-grained tokens 에서 새 토큰 만들기</li>
               <li>Repository access: 데이터 저장소 <b>하나만</b> 선택</li>
@@ -1127,22 +1146,33 @@
   }
 
   // ---------- 동기화 ----------
-  let timer;
   let message = ""; // 다음 저장에 남길 기록 이름
   let running = Promise.resolve(true);
 
   const badge = (text, cls = "") => { syncBadge.textContent = text; syncBadge.className = cls; };
 
   // 겹치지 않게 차례로 맞춘다. 성공하면 true.
-  const sync = () => (running = running.then(runSync));
+  // GitHub 에 올리는 건 저장 버튼을 눌렀을 때뿐이다(push). 나머지는 상대가 저장한 것만 받아 온다.
+  const sync = (push = false) => (running = running.then(() => runSync(push)));
+  const PENDING_KEY = "wedding-plan:pending";
+  // 아직 올리지 않은 수정이 있는지. 새로 고쳐도 잊지 않게 기기에 적어 둔다.
+  let pending = localStorage.getItem(PENDING_KEY) === "1";
+  const UNSAVED = "저장 안 함 · 저장을 눌러 주세요";
+  function setPending(on) {
+    pending = on;
+    if (on) localStorage.setItem(PENDING_KEY, "1"); else localStorage.removeItem(PENDING_KEY);
+    saveButton.classList.toggle("dirty", on);
+  }
 
-  async function runSync() {
+  async function runSync(push) {
     if (!local.token || !local.repo) { badge("이 기기에만 저장"); return false; }
     badge("맞추는 중…");
     try {
       const label = message || undefined;
-      if (await Store.syncWithGitHub(store, local, undefined, label)) render();
+      if (await Store.syncWithGitHub(store, local, undefined, label, { push })) render();
+      if (!push) { if (pending) badge(UNSAVED, "warn"); else badge("동기화됨", "ok"); return true; }
       if (label === message) message = "";
+      setPending(false);
       badge("동기화됨", "ok");
       return true;
     } catch (e) {
@@ -1153,6 +1183,7 @@
 
   // ---------- 저장 버튼과 이전 버전 ----------
   const saveButton = document.getElementById("save");
+  saveButton.classList.toggle("dirty", pending);
   const toast = document.getElementById("toast");
 
   function notify(html, cls = "") {
@@ -1186,8 +1217,7 @@
     saveButton.textContent = "저장 중";
     message = "직접 저장";
     store.set("meta", "main", "savedAt", Date.now());
-    clearTimeout(timer);
-    const ok = await sync();
+    const ok = await sync(true);
     saveButton.disabled = false;
     saveButton.textContent = "저장";
     if (ok) notify('저장했어요. <a href="#history">이전 버전 보기</a>');
@@ -1224,10 +1254,8 @@
       if (!(await sync())) throw new Error("sync");
       message = `이전 버전 불러오기 (${stamp(version.date)})`;
       const count = store.restore(snapshot);
-      clearTimeout(timer);
-      if (count && !(await sync())) throw new Error("sync");
       if (!count) message = "";
-      notify(count ? `${stamp(version.date)} 버전을 불러왔어요. ${count}칸이 바뀌었어요.` : "지금 내용과 같은 버전이에요.");
+      notify(count ? `${stamp(version.date)} 버전을 불러왔어요. ${count}칸이 바뀌었어요.<br>저장을 눌러야 상대에게도 반영돼요.` : "지금 내용과 같은 버전이에요.");
       versions = null;
       render();
       loadHistory();
@@ -1236,10 +1264,6 @@
     }
   }
 
-  function scheduleSync(delay = 3000) {
-    clearTimeout(timer);
-    timer = setTimeout(sync, delay);
-  }
 
   // ---------- 로그인 ----------
   // 토큰이 없으면 첫 화면만 보여 준다. 파일을 숨기는 것은 아니어서, 감출 것은 비공개 저장소에 둔다.
@@ -1328,7 +1352,7 @@
     store.set(type, id, field, el.type === "checkbox" ? el.checked : el.value);
   }
 
-  store.onLocalChange(() => { if (local.token) scheduleSync(); });
+  store.onLocalChange(() => { if (!local.token) return; setPending(true); badge(UNSAVED, "warn"); });
 
   main.addEventListener("input", (e) => {
     if (!e.target.dataset.k) return;
@@ -1349,7 +1373,8 @@
         const data = Store.clean(JSON.parse(text));
         if (!Object.keys(data).length) throw new Error("empty");
         store.absorb(data);
-        scheduleSync(0);
+        setPending(true);
+        badge(UNSAVED, "warn");
         alert("백업 내용을 합쳤어요.");
       }).catch(() => alert("읽을 수 없는 파일이에요."));
       el.value = "";
@@ -1502,7 +1527,11 @@
     if (e.key === DATA_KEY && e.newValue && store.absorb(JSON.parse(e.newValue))) render();
   });
   addEventListener("hashchange", navigate);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(); sync(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") { render(); sync(); }
+  });
+  // 저장하지 않은 채 떠나려 하면 브라우저가 한 번 묻는다.
+  window.addEventListener("beforeunload", (e) => { if (pending && local.token) e.preventDefault(); });
   setInterval(() => { if (document.visibilityState === "visible" && local.token) sync(); }, 45000);
 
   // 카카오톡 안의 브라우저는 저장 공간이 따로이고 파일을 받지 못하는 경우가 있다.

@@ -127,7 +127,8 @@
   }
 
   /** 비공개 저장소의 plan.json 과 한 번 맞춘다. */
-  async function syncWithGitHub(store, cfg, fetchFn = fetch, message = "결혼 플랜 업데이트") {
+  // push 가 false 면 받아서 합치기만 하고 올리지 않는다.
+  async function syncWithGitHub(store, cfg, fetchFn = fetch, message = "결혼 플랜 업데이트", { push = true } = {}) {
     const url = apiUrl(cfg, "contents/plan.json");
     const headers = apiHeaders(cfg);
     let changed = false;
@@ -147,7 +148,7 @@
 
       changed = store.absorb(remote) || changed;
       const local = store.all();
-      if (same(local, remote)) return changed;
+      if (same(local, remote) || !push) return changed;
 
       const put = await fetchFn(url, {
         method: "PUT",
