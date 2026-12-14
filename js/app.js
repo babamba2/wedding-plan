@@ -409,7 +409,8 @@
   ];
   // 우사기 테마는 토큰을 넣은 기기에서만 고를 수 있다.
   const themes = () => THEMES.filter(([id]) => id !== "bunny" || (local.token && local.repo));
-  const currentTheme = () => (themes().some(([id]) => id === local.theme) ? local.theme : "pastel");
+  // 따로 고르지 않은 기기는 토끼 테마로 시작한다.
+  const currentTheme = () => (themes().some(([id]) => id === local.theme) ? local.theme : local.token && local.repo ? "bunny" : "pastel");
   function applyTheme() {
     document.documentElement.dataset.theme = currentTheme();
     const paper = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
