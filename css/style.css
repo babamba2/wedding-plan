@@ -392,3 +392,5 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 :root[data-theme="bunny"] .stat.t-guest h3::before { background: #b5d89a; }
 :root[data-theme="bunny"] .stat.t-trip h3::before { background: #adb4e8; }
 :root[data-theme="bunny"] .bar span { background: #f7cd5d; }
+:root[data-theme="bunny"] .buddy.bun.g { left: max(2px, calc(50% - 370px)); }
+:root[data-theme="bunny"] .buddy.bun.b { right: max(2px, calc(50% - 370px)); }
