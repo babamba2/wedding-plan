@@ -779,7 +779,7 @@
           <section class="card"><h2>디자인</h2>
             <p class="hint">분위기를 골라 주세요.</p>
             <div class="inv-picks">${Invite.THEMES.map(([id, name]) => `<button type="button" data-invite-theme="${id}" class="${theme === id ? "on" : ""}" aria-pressed="${theme === id}">
-              <span class="inv ${id}"><span class="names">가<i>♥</i>나</span><span class="when">6월 27일</span></span><b>${esc(name)}</b></button>`).join("")}</div>
+              <span class="mini" aria-hidden="true">${Invite.thumb({ ...inviteData(), theme: id }, photos()[0])}</span><b>${esc(name)}</b></button>`).join("")}</div>
             <label class="file">사진 올리기<input type="file" accept="image/*" multiple data-photos></label>
             <p class="hint">첫 사진이 대표 사진이에요. 사진은 이 기기에만 저장되고 동기화되지 않아요.</p>
             <div class="thumbs">${photos().map((p, i) => `<figure><img src="${p}" alt="${i + 1}번 사진">
