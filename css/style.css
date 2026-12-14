@@ -391,7 +391,8 @@ body.locked :is(header.top, nav, main) { display: none; }
 :root[data-theme="bunny"] .grid .stat.t-guest { background: #e9f5df; }
 :root[data-theme="bunny"] .grid .stat.t-trip { background: #efe9ff; }
 :root[data-theme="bunny"] .hero { background: #ffe7a6; border: 2px solid var(--ink); border-radius: 26px; box-shadow: 0 4px 0 var(--ink); margin-bottom: 18px; overflow: hidden; }
-:root[data-theme="bunny"] .sky { padding: 22px 0 128px; }
+:root[data-theme="bunny"] .sky { padding: 22px 0 calc(clamp(92px, 26vw, 136px) + 40px); }
+:root[data-theme="bunny"] .sky > :not(.buddy) { position: relative; z-index: 2; }
 :root[data-theme="bunny"] .cloud { display: none; }
 :root[data-theme="bunny"] .dday { font-size: clamp(4.6rem, 23vw, 9rem); }
 :root[data-theme="bunny"] .hero .buddy.bun { top: auto; bottom: 14px; width: clamp(92px, 26vw, 136px); }
@@ -418,3 +419,12 @@ header.page:has(.corner) { padding-right: 96px; min-height: 88px; }
 .parade img { width: 72px; }
 .parade img:nth-child(odd) { transform: rotate(-5deg); }
 .parade img:nth-child(even) { transform: rotate(5deg) translateY(6px); }
+/* 좁은 화면 다듬기: 아래 그림 줄은 한 줄로, 할 일 날짜는 제목 아래로, 회색 선은 갈색으로 */
+.parade { flex-wrap: nowrap; }
+.parade img { flex: 0 1 72px; min-width: 0; }
+:root[data-theme="bunny"] input[type="checkbox"] { border-color: #c9b293; }
+:root[data-theme="bunny"] .del { color: var(--sub); }
+@media (max-width: 600px) {
+  .next li { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .next small { white-space: normal; }
+}

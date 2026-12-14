@@ -373,7 +373,7 @@
       return res.json();
     };
     try {
-      const files = (await get("stickers")).filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f.name) && f.size <= 700000).slice(0, 24);
+      const files = (await get("stickers")).filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f.name) && f.size <= 700000).slice(0, 30);
       const list = [];
       for (const f of files) {
         const had = stickers.find((x) => x.sha === f.sha);
@@ -585,7 +585,7 @@
 
     decide: {
       render() {
-        return `<header class="page"><h1>함께 정하기</h1><p>각자 먼저 적고, 이야기한 뒤 결론을 남겨요.</p></header>
+        return `<header class="page"><h1>함께 정하기</h1><p>각자 먼저 적고 이야기한 뒤 결론을 남겨요.</p></header>
           ${decisions().map((q) => `<section class="card">
             <div class="head"><h2>${esc(q.q)}</h2><span id="state-${q.id}"></span></div>
             <div class="pair">
@@ -980,7 +980,7 @@
           </section>
           ${noToken() ? "" : `<section class="card"><h2>비밀번호 만들기</h2>
             <p>4자리 비밀번호를 정해 주세요. 사이트에 한 번 반영되면 다른 기기에서 비밀번호만으로 들어갈 수 있어요.</p>
-            <p class="warn">반영한 값은 누구나 내려받을 수 있고, 4자리는 다 넣어 보면 풀려요. 결혼식 뒤에는 GitHub 에서 토큰을 폐기하세요.</p>
+            <p class="warn">반영한 값은 누구나 내려받을 수 있고 4자리는 다 넣어 보면 풀려요. 결혼식 뒤에는 GitHub 에서 토큰을 폐기하세요.</p>
             <form class="stack" data-pin>
               <label>비밀번호 4자리<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
               <button>비밀번호 저장</button>
