@@ -224,8 +224,10 @@
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = name;
+    document.body.append(a);
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
   // 오늘 이후의 끝나지 않은 일정
@@ -635,6 +637,14 @@
             </form>
             <p class="hint">토큰은 비밀번호처럼 다뤄 주세요. 이 브라우저에만 저장되고 GitHub 말고는 어디에도 보내지 않아요.</p>
           </section>
+          <section class="card"><h2>휴대폰에서 쓰기</h2>
+            <ul>
+              <li><b>아이폰(Safari)</b>: 공유 버튼 → 홈 화면에 추가</li>
+              <li><b>갤럭시(삼성 인터넷)</b>: 메뉴(≡) → 현재 페이지 추가 → 홈 화면</li>
+              <li>홈 화면에서 연 뒤 저장이 비어 있으면 토큰을 한 번 더 넣어 주세요. 아이폰은 Safari와 저장 공간이 달라요.</li>
+              <li>캘박 파일은 받은 뒤 열어서 캘린더에 추가해요. 홈 화면 앱에서 안 되면 Safari에서 해 주세요.</li>
+            </ul>
+          </section>
           <section class="card"><h2>백업</h2>
             <p>파일로 내려받아 보관하거나, 상대가 보낸 파일을 합칠 수 있어요. 같은 칸은 나중에 고친 쪽이 남아요.</p>
             <div class="row">
@@ -848,6 +858,12 @@
   addEventListener("hashchange", navigate);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") render(); sync(); });
   setInterval(() => { if (document.visibilityState === "visible" && local.token) sync(); }, 45000);
+
+  // 카카오톡 안의 브라우저는 저장 공간이 따로이고 파일을 받지 못하는 경우가 있다.
+  if (/KAKAOTALK/i.test(navigator.userAgent)) {
+    document.getElementById("inapp").hidden = false;
+    document.getElementById("inapp-open").href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.origin + location.pathname)}`;
+  }
 
   navigate();
   sync();

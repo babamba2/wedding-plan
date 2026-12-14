@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg: #fbf7f4;
   --card: #fff;
   --ink: #33262b;
@@ -11,7 +12,7 @@
 }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 70px; }
-body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6;
+body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 0; background: var(--bg); color: var(--ink); line-height: 1.6;
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; }
 a { color: var(--accent); }
 h1 { font-size: 1.5rem; margin: 0; }
@@ -100,7 +101,7 @@ td input[type="number"] { width: 80px; }
 td input[type="text"] { width: 120px; }
 .empty { color: var(--sub); text-align: center; padding: 20px; }
 .file { display: inline-block; color: #fff; margin: 0; }
-.file input { display: block; color: #fff; background: transparent; border: 0; padding: 4px 0 0; }
+.file input { display: block; max-width: 220px; color: #fff; background: transparent; border: 0; padding: 4px 0 0; }
 
 #dday { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap;
   background: var(--accent); color: #fff; padding: 2px 12px; border-radius: 99px; font-size: .95rem; }
@@ -162,4 +163,13 @@ label.due input:not([type="checkbox"]) { display: inline-block; width: auto; mar
   div.task { grid-template-columns: auto 1fr auto; }
   .task select { grid-column: 2; justify-self: start; }
   .task .del { grid-column: 3; grid-row: 1; }
+}
+
+.inapp { margin: 0; padding: 8px 16px; background: #fff3cd; font-size: .85rem; text-align: center; }
+/* 아이폰은 빈 날짜·시간 칸이 납작해진다 */
+input[type="date"], input[type="time"] { min-height: 38px; -webkit-appearance: none; appearance: none; }
+/* 16px 보다 작은 입력칸을 누르면 아이폰이 화면을 확대한다 */
+@media (pointer: coarse) {
+  input, select, textarea, .note, label.due input:not([type="checkbox"]) { font-size: 16px; }
+  .calbak button, .calbak a, .del { min-height: 34px; display: inline-flex; align-items: center; }
 }

@@ -7,7 +7,14 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'self'">
   <title>우리 결혼 플랜</title>
-  <link rel="icon" href="data:,">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#8c3b56">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="결혼플랜">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -28,6 +35,7 @@
     <a href="#guide">가이드</a>
     <a href="#settings">설정</a>
   </nav>
+  <p id="inapp" class="inapp" hidden>카카오톡 안에서는 캘박과 저장이 잘 안 될 수 있어요. <a id="inapp-open">Safari·삼성 인터넷 등 기본 브라우저로 열기</a></p>
   <main id="main"><noscript>자바스크립트를 켜 주세요.</noscript></main>
   <script src="js/store.js"></script>
   <script src="js/content.js"></script>
