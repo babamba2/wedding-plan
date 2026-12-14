@@ -129,6 +129,7 @@ button.ghost, .chip { background: var(--soft); color: var(--ink); }
 .dots .pay { background: var(--red); }
 .dots .vendor { background: #1fa765; }
 .dots .task { background: #e8a400; }
+.dots .trip { background: #8b5cf6; }
 
 .urgent { background: var(--coral); color: var(--coral-ink); }
 .urgent h2 { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
@@ -148,6 +149,7 @@ button.ghost, .chip { background: var(--soft); color: var(--ink); }
 .stat.t-decide { background: var(--pink); color: var(--pink-ink); }
 .stat.t-cost { background: var(--butter); color: var(--butter-ink); }
 .stat.t-guest { background: var(--mint); color: var(--mint-ink); }
+.grid .stat.t-trip { grid-column: 1 / -1; min-height: 0; background: #ebe4ff; color: #2e1a75; }
 
 details.card summary { cursor: pointer; font-weight: 800; list-style: none; display: flex; justify-content: space-between; }
 details.card summary::-webkit-details-marker { display: none; }
@@ -214,6 +216,7 @@ td input[type="text"] { width: 128px; }
 .vendor:is(em, .kind) { background: var(--mint); color: var(--mint-ink); }
 .task:is(em, .kind) { background: var(--butter); color: var(--butter-ink); }
 .pay:is(em, .kind) { background: #ffd9d3; color: var(--coral-ink); }
+.trip:is(em, .kind) { background: #ebe4ff; color: #2e1a75; }
 em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 .agenda { list-style: none; margin: 0; padding: 0; }
 .agenda li { display: flex; gap: 10px; align-items: center; padding: 11px 0; border-bottom: 2px dotted var(--line); }
@@ -256,6 +259,7 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
   nav svg { display: block; }
   nav a.extra { display: none; }
   nav.open a.extra { display: flex; order: -1; grid-column: span 5; }
+  nav.open a[href="#home"] { grid-column: 1 / span 3; }
   nav.open .morebtn, nav .morebtn.on { background: var(--soft); color: var(--ink); }
   main { padding-bottom: 120px; }
 }
@@ -275,6 +279,7 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
   .day em.pay { background: var(--red); }
   .day em.event { background: var(--blue); }
   .day em.vendor { background: #1fa765; }
+  .day em.trip { background: #8b5cf6; }
   .day.wedding em { background: #ff7ccd; }
   .pair { grid-template-columns: 1fr; }
   .agenda li { flex-wrap: wrap; }

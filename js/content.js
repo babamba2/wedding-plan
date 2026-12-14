@@ -59,6 +59,26 @@
     ]],
   ];
 
+  // 자유여행 신혼여행 할 일. [할 일, 도움말, 출발 며칠 전, 캘린더 권유 문구, 꼭 챙길 일]
+  // 업체 없이 직접 예약하는 기준이다. id 가 순서로 정해지므로 새 할 일은 끝에만 추가한다.
+  const TRIP_TASKS = [
+    ["여행지·날짜 정하고 휴가 확정", "연휴를 끼우면 연차를 아낄 수 있어요", 300, "신혼여행 날짜를 정하고 휴가를 확정하세요"],
+    ["여권 유효기간 확인", "귀국일 기준으로 6개월 넘게 남게. 영문 이름도 확인", 280, "여권 유효기간을 확인하세요", true],
+    ["항공권 예약", "명절·성수기는 일찍 마감돼요. 영문 이름은 여권과 똑같이", 270, "신혼여행 항공권을 예약하세요", true],
+    ["숙소 예약", "무료 취소 마감일을 예약 현황에 꼭 적기. 늦게 예약이 열리는 곳도 있어요", 240, "신혼여행 숙소를 예약하세요", true],
+    ["현지 이동 정하기", "송영·렌터카·열차. 렌터카는 국제운전면허증 필요", 90, "현지 이동 수단을 예약하세요"],
+    ["꼭 가고 싶은 식당·스파 예약", "예약이 열리는 날짜를 먼저 확인", 60, "식당·스파를 예약하세요"],
+    ["여행자 보험 가입", "", 21, "여행자 보험에 가입하세요", true],
+    ["로밍·eSIM과 해외 결제 카드 준비", "카드 해외 사용 차단과 한도 확인", 14, "eSIM과 해외 결제 카드를 준비하세요"],
+    ["입국 서류·사전 등록 확인", "비자, 전자 입국 신고, 세관 신고", 10, "입국 서류를 확인하세요", true],
+    ["예약 확인서를 둘 다 휴대폰에 저장", "인터넷이 없어도 열리게", 5, "예약 확인서를 저장하세요", true],
+    ["짐 싸기", "준비물 목록을 둘이 함께 확인", 2, "신혼여행 짐을 싸세요"],
+  ].map(([title, tip, before, act, must], i) =>
+    ({ id: `tr-${i + 1}`, phase: "신혼여행 준비", before, title, tip, act, must: !!must, trip: true }));
+
+  const PACK = ["여권", "항공권·숙소 확인서", "해외 결제 카드와 현금", "충전기·어댑터·보조배터리(기내 반입)", "상비약",
+    "잠옷과 편한 옷", "수영복", "세면도구·선크림"].map((name, i) => ({ id: `pk-${i + 1}`, name }));
+
   const TASKS = PHASES.flatMap(([p, phase, , list]) =>
     list.map(([title, tip, before, act, must], i) => ({ id: `t-${p}${i + 1}`, phase, before, title, tip, act, must: !!must })));
   const PHASE_DAYS = Object.fromEntries(PHASES.map(([, phase, days]) => [phase, days]));
@@ -142,5 +162,5 @@
     [90, "식사 마감 · 예식비와 식대 정산"],
   ];
 
-  window.Content = { ROLES, TIMELINE, TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES };
+  window.Content = { ROLES, TIMELINE, TRIP_TASKS, PACK, TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES };
 })();

@@ -3,7 +3,7 @@
 
   const DATA_KEY = "wedding-plan:data";
   const LOCAL_KEY = "wedding-plan:local"; // 이 기기에만 남는 설정 (토큰 포함)
-  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES, ROLES, TIMELINE } = window.Content;
+  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES, ROLES, TIMELINE, TRIP_TASKS, PACK } = window.Content;
 
   const main = document.getElementById("main");
   const syncBadge = document.getElementById("sync");
@@ -39,12 +39,13 @@
   const dLabel = (n) => `D${n < 0 ? "+" : "-"}${String(Math.abs(n)).padStart(3, "0")}`;
   const dLabelFor = (iso) => (meta("date") ? dLabel(daysBetween(iso, meta("date"))) : "");
 
-  function dueIso(before) {
-    if (!meta("date")) return "";
-    const d = toDate(meta("date"));
-    d.setDate(d.getDate() - before);
+  const addDays = (iso, n) => {
+    const d = toDate(iso);
+    d.setDate(d.getDate() + n);
     return toIso(d);
-  }
+  };
+  const dueIso = (before) => (meta("date") ? addDays(meta("date"), -before) : "");
+  const tripStart = () => (isIso(meta("tripStart")) ? meta("tripStart") : "");
 
   const shortDate = (iso) => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8))}`;
   const longDate = (iso) => `${iso.slice(0, 4)}.${shortDate(iso)}`;
@@ -80,7 +81,11 @@
 
   // ---------- 계산 ----------
   function tasks() {
-    const builtIn = TASKS.filter((t) => !store.get("task", t.id, "_del", false))
+    // 신행 날짜를 넣으면 출발일 기준 할 일이 생기고, 예식 기준의 겹치는 항목은 감춘다.
+    const covered = tripStart() ? ["t-b3", "t-c4", "t-f5"] : [];
+    const builtIn = [...TASKS, ...(tripStart() ? TRIP_TASKS : [])]
+      .filter((t) => !store.get("task", t.id, "_del", false))
+      .filter((t) => !covered.includes(t.id) || store.get("task", t.id, "done", false) === true)
       .map((t) => ({ ...t, before: num(store.get("task", t.id, "before", t.before)) }));
     const custom = store.ids("task").filter((id) => store.get("task", id, "custom", false)).map((id) => ({
       id, custom: true, title: store.get("task", id, "title"), act: store.get("task", id, "title"),
@@ -90,7 +95,7 @@
     // 직접 바꾼 날짜가 있으면 그것, 없으면 예식일에서 계산한 권장일
     return [...builtIn, ...custom]
       .map((t) => ({ ...t, done: store.get("task", t.id, "done", false) === true,
-        date: store.get("task", t.id, "date") || dueIso(t.before) }))
+        date: store.get("task", t.id, "date") || (t.trip ? addDays(tripStart(), -t.before) : dueIso(t.before)) }))
       .sort((x, y) => x.date.localeCompare(y.date) || y.before - x.before);
   }
 
@@ -122,11 +127,20 @@
   const pick = (key, value, pairs, label) => `<select ${key} aria-label="${esc(label)}">${pairs
     .map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
 
+  const bookings = () => store.ids("book").map((id) => ({
+    id, type: store.get("book", id, "type", "기타"), title: store.get("book", id, "title"),
+    date: store.get("book", id, "date"), amount: num(store.get("book", id, "amount")),
+    cancel: store.get("book", id, "cancel"), done: store.get("book", id, "status") === "예약 완료",
+  }));
+  const tripBooked = () => bookings().filter((b) => b.done).reduce((sum, b) => sum + b.amount, 0);
+  // 신혼여행 확정 금액을 직접 적지 않았으면 예약 완료한 금액의 합을 쓴다.
+  const actualOf = (id) => num(store.get("budget", id, "actual")) || (id === "b-trip" ? tripBooked() : 0);
+
   function budgetTotals() {
     const t = { estimate: 0, actual: 0, paid: 0, expected: 0 };
     for (const r of budgetRows()) {
       const e = num(store.get("budget", r.id, "estimate"));
-      const a = num(store.get("budget", r.id, "actual"));
+      const a = actualOf(r.id);
       t.estimate += e;
       t.actual += a;
       t.expected += a || e; // 확정 금액이 있으면 그것, 없으면 예상
@@ -187,6 +201,14 @@
       items.push({ uid: id, date: store.get("vendor", id, "visit"), kind: "vendor", href: "#vendors",
         title: `${store.get("vendor", id, "type")} · ${store.get("vendor", id, "name")}` });
     }
+    const end = meta("tripEnd");
+    if (tripStart()) items.push({ uid: "trip-start", date: tripStart(), kind: "trip", href: "#trip", title: "신혼여행 출발", must: true });
+    if (isIso(end)) items.push({ uid: "trip-end", date: end, kind: "trip", href: "#trip", title: "신혼여행 귀국" });
+    for (const b of bookings()) {
+      const name = b.title || b.type;
+      items.push({ uid: b.id, date: b.date, kind: "trip", href: "#trip", title: `${b.type} · ${name}` });
+      items.push({ uid: `${b.id}-cancel`, date: b.cancel, kind: "trip", href: "#trip", must: true, title: `${name} 무료 취소 마감` });
+    }
     for (const p of payments()) {
       items.push({ uid: p.id, id: p.id, date: p.date, kind: "pay", href: "#budget", done: p.done, must: true,
         title: p.kind === "정산" ? `정산 송금 ${won(p.amount)}` : `${p.label} ${p.kind} ${won(p.amount)} 내기` });
@@ -195,12 +217,12 @@
       items.push({ uid: t.id, id: t.id, date: t.date, kind: "task", href: "#checklist",
         title: t.act, note: t.tip, done: t.done, must: t.must });
     }
-    const order = ["wedding", "event", "pay", "vendor", "task"];
+    const order = ["wedding", "trip", "event", "pay", "vendor", "task"];
     return items.filter((i) => isIso(i.date)).sort((x, y) => x.date.localeCompare(y.date) ||
       order.indexOf(x.kind) - order.indexOf(y.kind) || String(x.time || "").localeCompare(String(y.time || "")));
   }
 
-  const KIND = { wedding: "예식", event: "일정", vendor: "방문", task: "할 일", pay: "결제" };
+  const KIND = { wedding: "예식", event: "일정", vendor: "방문", task: "할 일", pay: "결제", trip: "신행" };
   let month = toIso(new Date()).slice(0, 7);
   let picked = toIso(new Date());
 
@@ -245,6 +267,21 @@
     ...roles().filter((r) => String(store.get("role", r.id, "person")).trim())
       .map((r) => `- ${r.name}: ${[store.get("role", r.id, "person"), store.get("role", r.id, "phone"), store.get("role", r.id, "memo")].filter(Boolean).join(" / ")}`),
   ].join("\n");
+
+  const destination = () => store.ids("dest")
+    .filter((id) => store.get("dest", id, "status") === "확정").map((id) => store.get("dest", id, "name"))[0] || "";
+  const tripNights = () => (tripStart() && isIso(meta("tripEnd")) ? daysBetween(tripStart(), meta("tripEnd")) : -1);
+  const tripRange = () => `${longDate(tripStart())}${tripNights() >= 0 ? ` ~ ${shortDate(meta("tripEnd"))} · ${tripNights()}박 ${tripNights() + 1}일` : " 출발"}`;
+  const tripLabel = () => {
+    if (!tripStart()) return "언제 갈까?";
+    const n = daysBetween(toIso(new Date()), tripStart());
+    return n >= 0 ? dLabel(n) : "다녀왔어요";
+  };
+  const BOOK_TYPES = ["항공", "숙소", "교통", "식당·스파", "보험·통신", "기타"];
+  const packs = () => [
+    ...PACK.filter((p) => !store.get("pack", p.id, "_del", false)),
+    ...store.ids("pack").filter((id) => store.get("pack", id, "custom", false)).map((id) => ({ id, name: store.get("pack", id, "name") })),
+  ];
 
   // 홈 D-day 뒤의 구름과 두 사람 스티커
   const buddy = (cls) => `<svg class="buddy ${cls}" viewBox="0 0 100 100" aria-hidden="true">
@@ -312,7 +349,8 @@
           summary: `<a class="card stat t-check" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
             <a class="card stat t-decide" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
             <a class="card stat t-cost" href="#budget"><h3>비용</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>낸 돈 ${won(b.paid)}${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
-            <a class="card stat t-guest" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
+            <a class="card stat t-guest" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>
+            <a class="card stat t-trip" href="#trip"><h3>신혼여행${destination() ? ` · ${esc(destination())}` : ""}</h3><b>${tripLabel()}</b><small>${tripStart() ? esc(tripRange()) : "날짜를 넣으면 예약할 때를 알려드려요"}</small></a>`,
           late: lateCount ? `<a class="warn" href="#calendar">권장일이 지난 일이 ${lateCount}개 있어요. 확인하기 →</a>`
             : meta("date") ? "" : "예식일을 넣으면 권장 날짜가 채워져요.",
           next: next.map((t) => `<li class="${isLate(t) ? "late" : ""}"><a href="#calendar">${t.must ? '<b class="star">★</b> ' : ""}${esc(t.act)}</a>
@@ -482,6 +520,94 @@
       },
     },
 
+    trip: {
+      render() {
+        const dests = store.ids("dest");
+        const books = bookings().sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")));
+        const nights = tripNights();
+        const days = nights >= 0 && nights <= 30 ? Array.from({ length: nights + 1 }, (_, i) => addDays(tripStart(), i)) : [];
+        return `<header class="page"><h1>신혼여행</h1><p>업체 없이 둘이 직접 준비해요.</p></header>
+          <section class="card trip-head">
+            <div id="tripState"></div>
+            <div class="row">
+              <label>출발일 ${input("meta", "main", "tripStart", { kind: "date", label: "출발일" })}</label>
+              <label>귀국일 ${input("meta", "main", "tripEnd", { kind: "date", label: "귀국일" })}</label>
+            </div>
+            <label>우리가 원하는 여행 ${input("meta", "main", "tripMemo", { kind: "area", placeholder: "휴식인지 관광인지, 꼭 하고 싶은 것, 피하고 싶은 것", label: "원하는 여행" })}</label>
+            ${tripStart() ? '<p class="hint">출발일에 맞춘 할 일이 <a href="#checklist">체크리스트</a>와 <a href="#calendar">캘린더</a>에 들어갔어요.</p>'
+              : '<p class="hint">출발일을 넣으면 항공·숙소를 언제 예약할지 캘린더가 알려줘요.</p>'}
+          </section>
+
+          <h2 class="group">여행지 후보</h2>
+          <form class="add" data-add="dest"><input name="name" required placeholder="여행지 (나라·지역)" aria-label="여행지 후보"><button>추가</button></form>
+          <div class="grid">${dests.map((id) => `<section class="card vendor">
+              ${input("dest", id, "name", { placeholder: "여행지", cls: "title" })}
+              <div class="row">
+                <label>상태${select("dest", id, "status", ["후보", "확정", "제외"], "상태")}</label>
+                <label>비행 시간${input("dest", id, "flight", { placeholder: "2시간" })}</label>
+                <label>둘이 예상 비용(만원)${input("dest", id, "cost", { kind: "number" })}</label>
+              </div>
+              <div class="row">
+                <label>${esc(groom())} 점수${select("dest", id, "scoreGroom", ["-", "1", "2", "3", "4", "5"], "신랑 점수")}</label>
+                <label>${esc(bride())} 점수${select("dest", id, "scoreBride", ["-", "1", "2", "3", "4", "5"], "신부 점수")}</label>
+              </div>
+              ${input("dest", id, "memo", { kind: "area", placeholder: "날씨·태풍, 직항 여부, 가고 싶은 이유", label: "메모" })}
+              ${delButton("dest", id)}
+            </section>`).join("")}</div>
+
+          <h2 class="group">예약 현황</h2>
+          <form class="add" data-add="book">
+            <select name="type" aria-label="예약 종류">${BOOK_TYPES.map((t) => `<option>${esc(t)}</option>`).join("")}</select>
+            <input name="title" required placeholder="항공편·숙소 이름" aria-label="예약 이름">
+            <button>추가</button>
+          </form>
+          <div class="grid">${books.map((b) => {
+            const link = String(store.get("book", b.id, "link"));
+            return `<section class="card vendor">
+              ${input("book", b.id, "title", { placeholder: "예약 이름", cls: "title" })}
+              <div class="row">
+                <label>종류${select("book", b.id, "type", BOOK_TYPES, "종류", "기타")}</label>
+                <label>상태${select("book", b.id, "status", ["알아보는 중", "예약 완료"], "상태")}</label>
+              </div>
+              <div class="row">
+                <label>이용일${input("book", b.id, "date", { kind: "date", label: "이용일" })}</label>
+                <label>무료 취소 마감${input("book", b.id, "cancel", { kind: "date", label: "무료 취소 마감일" })}</label>
+              </div>
+              <div class="row">
+                <label>금액(만원)${input("book", b.id, "amount", { kind: "number" })}</label>
+                <label>예약번호${input("book", b.id, "ref", { placeholder: "예약번호" })}</label>
+              </div>
+              <label>링크${input("book", b.id, "link", { kind: "url", placeholder: "https://" })}</label>
+              ${/^https?:\/\//i.test(link) ? `<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">링크 열기 ↗</a>` : ""}
+              ${input("book", b.id, "memo", { kind: "area", placeholder: "체크인 시간, 포함 사항, 취소 규정", label: "메모" })}
+              ${delButton("book", b.id)}
+            </section>`;
+          }).join("")}</div>
+          ${books.length ? "" : '<p class="empty">아직 예약이 없어요. 알아보는 항공편·숙소부터 넣어 보세요.</p>'}
+
+          ${days.length ? `<section class="card"><h2>날짜별 일정</h2>${days.map((iso, i) => `
+            <label>${i + 1}일차 · ${shortDate(iso)}${input("day", iso.replace(/-/g, ""), "plan", { kind: "area", placeholder: "이동, 숙소, 하고 싶은 것", label: `${i + 1}일차 일정` })}</label>`).join("")}</section>` : ""}
+
+          <section class="card"><h2>준비물</h2>
+            <ul class="agenda">${packs().map((p) => `<li class="${store.get("pack", p.id, "done", false) === true ? "done" : ""}">
+              ${input("pack", p.id, "done", { kind: "check", label: `${p.name} 챙김` })}
+              <span class="what">${esc(p.name)}</span>${delButton("pack", p.id)}</li>`).join("")}</ul>
+            <form class="add" data-add="pack"><input name="name" required placeholder="새 준비물" aria-label="새 준비물"><button>추가</button></form>
+          </section>
+          <p><a href="#guide-honeymoon">예약 전 확인할 것 보기 →</a></p>`;
+      },
+      live() {
+        const list = bookings();
+        const done = list.filter((b) => b.done).length;
+        return { tripState: `<div class="figures">
+            <div><small>출발까지</small><b>${tripLabel()}</b></div>
+            <div><small>일정</small><b>${tripNights() >= 0 ? `${tripNights()}박 ${tripNights() + 1}일` : "-"}</b></div>
+            <div><small>예약 완료</small><b>${done} / ${list.length}</b></div>
+            <div><small>예약 금액</small><b>${won(tripBooked())}</b></div>
+          </div>` };
+      },
+    },
+
     budget: {
       render() {
         const rows = budgetRows();
@@ -526,7 +652,7 @@
             <tbody>${rows.map((r) => `<tr>
               <th>${esc(r.name)}</th>
               <td>${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상` })}</td>
-              <td>${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정` })}</td>
+              <td>${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정`, placeholder: r.id === "b-trip" && tripBooked() ? `${tripBooked()}` : "" })}</td>
               <td>${esc(won(paidFor(r.id)))}</td>
               <td>${delButton("budget", r.id)}</td></tr>`).join("")}</tbody>
           </table></section>
@@ -826,7 +952,7 @@
     const type = form.dataset.add;
     const id = newId();
     if (type === "task") values.before = PHASE_DAYS[values.phase];
-    if (["task", "budget", "decision", "role"].includes(type)) values.custom = true;
+    if (["task", "budget", "decision", "role", "pack"].includes(type)) values.custom = true;
     if (type === "pay") {
       // 낸 사람이 정해졌고 날짜가 지났거나 오늘이면 이미 낸 것으로 본다.
       values.done = values.date !== "" && values.date <= toIso(new Date());
