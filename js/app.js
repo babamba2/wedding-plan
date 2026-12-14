@@ -978,11 +978,11 @@
             <p class="hint">토큰은 비밀번호처럼 다뤄 주세요. 이 브라우저에만 저장되고 GitHub 말고는 어디에도 보내지 않아요.</p>
           </section>
           ${noToken() ? "" : `<section class="card"><h2>비밀번호 만들기</h2>
-            <p>4자리 비밀번호를 정하면 <b>lock.js</b> 파일을 받아요. 이 파일을 사이트에 올리면 다른 기기에서 비밀번호만으로 들어갈 수 있어요.</p>
-            <p class="warn">올린 파일은 누구나 내려받을 수 있고, 4자리는 다 넣어 보면 풀려요. 결혼식 뒤에는 GitHub 에서 토큰을 폐기하세요.</p>
+            <p>4자리 비밀번호를 정해 주세요. 사이트에 한 번 반영되면 다른 기기에서 비밀번호만으로 들어갈 수 있어요.</p>
+            <p class="warn">반영한 값은 누구나 내려받을 수 있고, 4자리는 다 넣어 보면 풀려요. 결혼식 뒤에는 GitHub 에서 토큰을 폐기하세요.</p>
             <form class="stack" data-pin>
               <label>비밀번호 4자리<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
-              <button>lock.js 받기</button>
+              <button>비밀번호 저장</button>
             </form>
           </section>`}
           <section class="card"><h2>휴대폰에서 쓰기</h2>
@@ -1246,6 +1246,19 @@
     tokenForm.hidden = false;
   });
 
+  // 잠근 값은 비공개 저장소의 lock.json 에 둔다. 사이트의 js/lock.js 로 한 번 옮겨야 다른 기기에서 쓸 수 있다.
+  async function saveLock(pin) {
+    const url = `https://api.github.com/repos/${local.repo}/contents/lock.json`;
+    const headers = { Authorization: `Bearer ${local.token}`, Accept: "application/vnd.github+json" };
+    const old = await fetch(url, { headers, cache: "no-store" });
+    if (old.status !== 200 && old.status !== 404) throw new Error(old.status);
+    const sha = old.status === 200 ? (await old.json()).sha : undefined;
+    const box = await Pin.seal(pin, { repo: local.repo, token: local.token });
+    const res = await fetch(url, { method: "PUT", headers,
+      body: JSON.stringify({ message: "비밀번호 설정", content: Store.toBase64(JSON.stringify(box)), sha }) });
+    if (!res.ok) throw new Error(res.status);
+  }
+
   // ---------- 이벤트 ----------
   function write(el) {
     const [type, id, field] = el.dataset.k.split("/");
@@ -1297,12 +1310,11 @@
       return;
     }
     if (form.matches("[data-pin]")) {
-      Pin.seal(values.pin, { repo: local.repo, token: local.token }).then((box) => {
-        download("lock.js", `window.LOCK = ${JSON.stringify(box)};\n`, "text/javascript");
+      saveLock(values.pin).then(() => {
         form.reset();
         document.activeElement.blur();
-        notify("lock.js 파일을 받았어요.");
-      });
+        notify("비밀번호를 저장했어요.");
+      }).catch(() => notify("<b>저장하지 못했어요.</b><br>인터넷 연결을 확인하고 다시 해 주세요.", "error"));
       return;
     }
     const type = form.dataset.add;
