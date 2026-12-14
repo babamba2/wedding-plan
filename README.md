@@ -25,7 +25,7 @@
    - Repository access: 위 저장소 하나만
    - Permissions → Contents: Read and write
    - 만료일은 예식 이후로
-3. 두 사람의 기기에서 사이트의 **설정** 화면에 저장소 이름(`계정/wedding-plan-data`)과 토큰을 넣습니다.
+3. 두 사람의 기기에서 사이트를 열면 나오는 **로그인 화면**에 토큰과 저장소 이름(`계정/wedding-plan-data`)을 넣습니다. 토큰이 없으면 들어갈 수 없어요.
 
 토큰을 받은 사람은 그 저장소를 읽고 쓸 수 있습니다. 둘만 공유하고, 잃어버리면 GitHub 에서 폐기하세요.
 

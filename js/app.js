@@ -973,7 +973,7 @@
             <form class="stack" data-connect>
               <label>데이터 저장소 (계정/이름)<input name="repo" required pattern="[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+" value="${esc(local.repo || defaultRepo())}" placeholder="account/wedding-plan-data"></label>
               <label>토큰<input name="token" type="password" ${local.token ? "" : "required"} autocomplete="off" placeholder="${local.token ? "저장됨 (바꾸려면 새로 입력)" : "github_pat_..."}"></label>
-              <div class="row"><button>연결하고 맞추기</button>${local.token ? '<button type="button" class="ghost" data-disconnect>연결 끊기</button>' : ""}</div>
+              <div class="row"><button>연결하고 맞추기</button>${local.token ? '<button type="button" class="ghost" data-disconnect>로그아웃</button>' : ""}</div>
             </form>
             <p class="hint">토큰은 비밀번호처럼 다뤄 주세요. 이 브라우저에만 저장되고 GitHub 말고는 어디에도 보내지 않아요.</p>
           </section>
@@ -1170,6 +1170,49 @@
     timer = setTimeout(sync, delay);
   }
 
+  // ---------- 로그인 ----------
+  // 토큰이 없으면 첫 화면만 보여 준다. 파일을 숨기는 것은 아니어서, 감출 것은 비공개 저장소에 둔다.
+  const loginBox = document.getElementById("login");
+  const loginForm = loginBox.querySelector("form");
+
+  function gate() {
+    const locked = noToken();
+    document.body.classList.toggle("locked", locked);
+    loginBox.hidden = !locked;
+    if (locked) loginForm.elements.repo.value = local.repo || defaultRepo();
+  }
+
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const repo = loginForm.elements.repo.value.trim();
+    const token = loginForm.elements.token.value.trim();
+    const button = loginForm.querySelector("button");
+    const error = loginForm.querySelector(".warn");
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const res = await fetch(`https://api.github.com/repos/${repo}`,
+        { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, cache: "no-store" });
+      if (res.status === 401) error.textContent = "토큰이 틀렸거나 만료됐어요.";
+      else if (!res.ok) error.textContent = "저장소를 열 수 없어요. 저장소 이름과 토큰의 접근 대상을 확인하세요.";
+      else if (!(await res.json()).private) error.textContent = "비공개 저장소를 넣어 주세요.";
+      else {
+        local.repo = repo;
+        local.token = token;
+        saveLocal();
+        loginForm.reset();
+        gate();
+        applyTheme();
+        navigate();
+        sync();
+        loadStickers();
+      }
+    } catch {
+      error.textContent = "연결하지 못했어요. 인터넷 연결을 확인하세요.";
+    }
+    button.disabled = false;
+  });
+
   // ---------- 이벤트 ----------
   function write(el) {
     const [type, id, field] = el.dataset.k.split("/");
@@ -1316,6 +1359,7 @@
       saveLocal();
       badge("이 기기에만 저장");
       render();
+      gate();
     } else if (el.matches("[data-export]")) {
       download(`wedding-plan-${toIso(new Date())}.json`, JSON.stringify(store.all(), null, 1), "application/json");
     }
@@ -1335,6 +1379,7 @@
     document.getElementById("inapp-open").href = `kakaotalk://web/openExternal?url=${encodeURIComponent(location.origin + location.pathname)}`;
   }
 
+  gate();
   applyTheme();
   navigate();
   sync();

@@ -405,3 +405,10 @@ header.page:has(.corner) { padding-right: 90px; min-height: 80px; }
 .parade { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin-top: 22px; }
 .parade img { flex: 1 1 0; min-width: 0; max-width: 100px; max-height: 110px; object-fit: contain; }
 .usagi.flip { transform: scaleX(-1); }
+
+/* ---------- 로그인 ---------- */
+body.locked :is(header.top, nav, main) { display: none; }
+.login { max-width: 360px; margin: 12vh auto 0; }
+.login[hidden] { display: none; }
+.login form { display: flex; flex-direction: column; gap: 12px; }
+.login .warn:empty { display: none; }
