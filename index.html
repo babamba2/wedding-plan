@@ -15,8 +15,8 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
-  <link rel="stylesheet" href="css/jua.css?v=9">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/jua.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
   <header class="top">
@@ -45,8 +45,14 @@
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <section id="login" class="card login" hidden>
     <h1>우리 결혼 플랜</h1>
-    <p>토큰을 넣으면 들어갈 수 있어요. 이 기기에서는 한 번만 넣으면 돼요.</p>
-    <form class="stack">
+    <p>이 기기에서는 한 번만 넣으면 돼요.</p>
+    <form class="stack" id="pinForm" hidden>
+      <label>비밀번호 4자리<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
+      <button>들어가기</button>
+      <p class="warn" role="alert"></p>
+      <button type="button" class="ghost" data-use-token>토큰으로 들어가기</button>
+    </form>
+    <form class="stack" id="tokenForm">
       <label>토큰<input name="token" type="password" required autocomplete="current-password" placeholder="github_pat_..."></label>
       <label>데이터 저장소 (계정/이름)<input name="repo" required pattern="[A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+" placeholder="account/wedding-plan-data"></label>
       <button>들어가기</button>
@@ -54,11 +60,13 @@
     </form>
   </section>
   <main id="main"><noscript>자바스크립트를 켜 주세요.</noscript></main>
-  <script src="js/store.js?v=9"></script>
-  <script src="js/content.js?v=9"></script>
-  <script src="js/ics.js?v=9"></script>
-  <script src="js/settle.js?v=9"></script>
-  <script src="js/invite.js?v=9"></script>
-  <script src="js/app.js?v=9"></script>
+  <script src="js/store.js?v=10"></script>
+  <script src="js/content.js?v=10"></script>
+  <script src="js/ics.js?v=10"></script>
+  <script src="js/settle.js?v=10"></script>
+  <script src="js/invite.js?v=10"></script>
+  <script src="js/pin.js?v=10"></script>
+  <script src="js/lock.js?v=10"></script>
+  <script src="js/app.js?v=10"></script>
 </body>
 </html>

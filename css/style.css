@@ -410,5 +410,6 @@ header.page:has(.corner) { padding-right: 90px; min-height: 80px; }
 body.locked :is(header.top, nav, main) { display: none; }
 .login { max-width: 360px; margin: 12vh auto 0; }
 .login[hidden] { display: none; }
+.login form[hidden] { display: none; }
 .login form { display: flex; flex-direction: column; gap: 12px; }
 .login .warn:empty { display: none; }

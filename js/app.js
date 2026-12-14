@@ -977,6 +977,14 @@
             </form>
             <p class="hint">토큰은 비밀번호처럼 다뤄 주세요. 이 브라우저에만 저장되고 GitHub 말고는 어디에도 보내지 않아요.</p>
           </section>
+          ${noToken() ? "" : `<section class="card"><h2>비밀번호 만들기</h2>
+            <p>4자리 비밀번호를 정하면 <b>lock.js</b> 파일을 받아요. 이 파일을 사이트에 올리면 다른 기기에서 비밀번호만으로 들어갈 수 있어요.</p>
+            <p class="warn">올린 파일은 누구나 내려받을 수 있고, 4자리는 다 넣어 보면 풀려요. 결혼식 뒤에는 GitHub 에서 토큰을 폐기하세요.</p>
+            <form class="stack" data-pin>
+              <label>비밀번호 4자리<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label>
+              <button>lock.js 받기</button>
+            </form>
+          </section>`}
           <section class="card"><h2>휴대폰에서 쓰기</h2>
             <ul>
               <li><b>아이폰(Safari)</b>: 공유 버튼 → 홈 화면에 추가</li>
@@ -1173,44 +1181,69 @@
   // ---------- 로그인 ----------
   // 토큰이 없으면 첫 화면만 보여 준다. 파일을 숨기는 것은 아니어서, 감출 것은 비공개 저장소에 둔다.
   const loginBox = document.getElementById("login");
-  const loginForm = loginBox.querySelector("form");
+  const tokenForm = document.getElementById("tokenForm");
+  const pinForm = document.getElementById("pinForm");
 
   function gate() {
     const locked = noToken();
     document.body.classList.toggle("locked", locked);
     loginBox.hidden = !locked;
-    if (locked) loginForm.elements.repo.value = local.repo || defaultRepo();
+    if (!locked) return;
+    pinForm.hidden = !window.LOCK;
+    tokenForm.hidden = Boolean(window.LOCK);
+    tokenForm.elements.repo.value = local.repo || defaultRepo();
   }
 
-  loginForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const repo = loginForm.elements.repo.value.trim();
-    const token = loginForm.elements.token.value.trim();
-    const button = loginForm.querySelector("button");
-    const error = loginForm.querySelector(".warn");
+  // 토큰이 실제로 통하는지 확인하고 들어간다. 안 되면 이유를 돌려준다.
+  async function enter(repo, token) {
+    let res;
+    try {
+      res = await fetch(`https://api.github.com/repos/${repo}`,
+        { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, cache: "no-store" });
+    } catch { return "연결하지 못했어요. 인터넷 연결을 확인하세요."; }
+    if (res.status === 401) return "토큰이 틀렸거나 만료됐어요.";
+    if (!res.ok) return "저장소를 열 수 없어요. 저장소 이름과 토큰의 접근 대상을 확인하세요.";
+    if (!(await res.json()).private) return "비공개 저장소를 넣어 주세요.";
+    local.repo = repo;
+    local.token = token;
+    saveLocal();
+    tokenForm.reset();
+    pinForm.reset();
+    gate();
+    applyTheme();
+    navigate();
+    sync();
+    loadStickers();
+    return "";
+  }
+
+  async function submitLogin(form, run) {
+    const button = form.querySelector("button");
+    const error = form.querySelector(".warn");
     button.disabled = true;
     error.textContent = "";
-    try {
-      const res = await fetch(`https://api.github.com/repos/${repo}`,
-        { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" }, cache: "no-store" });
-      if (res.status === 401) error.textContent = "토큰이 틀렸거나 만료됐어요.";
-      else if (!res.ok) error.textContent = "저장소를 열 수 없어요. 저장소 이름과 토큰의 접근 대상을 확인하세요.";
-      else if (!(await res.json()).private) error.textContent = "비공개 저장소를 넣어 주세요.";
-      else {
-        local.repo = repo;
-        local.token = token;
-        saveLocal();
-        loginForm.reset();
-        gate();
-        applyTheme();
-        navigate();
-        sync();
-        loadStickers();
-      }
-    } catch {
-      error.textContent = "연결하지 못했어요. 인터넷 연결을 확인하세요.";
-    }
+    error.textContent = await run();
     button.disabled = false;
+  }
+
+  tokenForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const { repo, token } = tokenForm.elements;
+    submitLogin(tokenForm, () => enter(repo.value.trim(), token.value.trim()));
+  });
+
+  pinForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submitLogin(pinForm, async () => {
+      let value;
+      try { value = await Pin.open(pinForm.elements.pin.value, window.LOCK); } catch { return "비밀번호가 달라요."; }
+      return enter(value.repo, value.token);
+    });
+  });
+
+  pinForm.querySelector("[data-use-token]").addEventListener("click", () => {
+    pinForm.hidden = true;
+    tokenForm.hidden = false;
   });
 
   // ---------- 이벤트 ----------
@@ -1261,6 +1294,15 @@
       document.activeElement.blur();
       render();
       sync();
+      return;
+    }
+    if (form.matches("[data-pin]")) {
+      Pin.seal(values.pin, { repo: local.repo, token: local.token }).then((box) => {
+        download("lock.js", `window.LOCK = ${JSON.stringify(box)};\n`, "text/javascript");
+        form.reset();
+        document.activeElement.blur();
+        notify("lock.js 파일을 받았어요.");
+      });
       return;
     }
     const type = form.dataset.add;
