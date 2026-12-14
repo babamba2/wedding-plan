@@ -1,7 +1,7 @@
 // node --test
 const test = require("node:test");
 const assert = require("node:assert");
-const { createStore, merge, clean, syncWithGitHub, toBase64, fromBase64 } = require("../js/store.js");
+const { createStore, merge, clean, syncWithGitHub, listVersions, loadVersion, toBase64, fromBase64 } = require("../js/store.js");
 
 // GitHub contents API 흉내
 function fakeGitHub() {
@@ -97,4 +97,32 @@ test("권한 오류와 깨진 파일은 덮어쓰지 않고 실패한다", async
   s.set("meta", "main", "groom", "A");
   await assert.rejects(syncWithGitHub(s, cfg, gh.fetch));
   assert.strictEqual(gh.sha, 0);
+});
+
+test("이전 버전으로 되돌리면 그 뒤에 생긴 것은 사라지고 상대에게도 전해진다", async () => {
+  const gh = fakeGitHub();
+  const groom = createStore({}, null);
+  groom.set("meta", "main", "memo", "처음");
+  const old = JSON.parse(JSON.stringify(groom.all()));
+  groom.set("meta", "main", "memo", "나중");
+  groom.set("guest", "g1", "name", "친구");
+  const bride = createStore(JSON.parse(JSON.stringify(groom.all())), null);
+  await syncWithGitHub(groom, cfg, gh.fetch);
+
+  assert.strictEqual(groom.restore(old), 2);
+  assert.strictEqual(groom.restore(old), 0);
+  await syncWithGitHub(groom, cfg, gh.fetch);
+  await syncWithGitHub(bride, cfg, gh.fetch);
+  assert.strictEqual(bride.get("meta", "main", "memo"), "처음");
+  assert.strictEqual(bride.get("guest", "g1", "name", "없음"), "없음");
+  assert.deepStrictEqual(bride.ids("guest"), []);
+});
+
+test("저장 기록을 읽고, 권한이 없으면 실패한다", async () => {
+  const commits = [{ sha: "abc", commit: { message: "직접 저장", committer: { date: "2026-12-14T00:00:00Z" } } }];
+  const list = await listVersions(cfg, async () => ({ status: 200, json: async () => commits }));
+  assert.deepStrictEqual(list, [{ sha: "abc", date: "2026-12-14T00:00:00Z", message: "직접 저장" }]);
+  const data = await loadVersion(cfg, "abc", async () => ({ status: 200, json: async () => ({ content: toBase64('{"a/b/c":[1,2]}') }) }));
+  assert.deepStrictEqual(data, { "a/b/c": [1, 2] });
+  await assert.rejects(listVersions(cfg, async () => ({ status: 401 })), /토큰/);
 });

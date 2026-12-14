@@ -35,7 +35,17 @@ small, .hint { color: var(--sub); font-size: .82rem; }
 .brand { font-weight: 900; letter-spacing: -.03em; text-decoration: none; color: var(--ink); white-space: nowrap; }
 #dday { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap;
   background: var(--action); color: #fff; padding: 4px 14px; border-radius: 99px; font-size: .9rem; }
-#sync { font-size: .72rem; color: var(--sub); text-align: right; text-decoration: none; max-width: 42%; line-height: 1.3; }
+#save { flex: none; min-height: 36px; padding: 4px 16px; font-size: .88rem; }
+#save:disabled { opacity: .6; cursor: default; }
+.toast { position: fixed; z-index: 20; top: calc(58px + env(safe-area-inset-top)); left: 12px; right: 12px; max-width: 420px; margin: 0 auto;
+  padding: 14px 18px; border-radius: 20px; background: var(--action); color: #fff; font-size: .9rem; box-shadow: 0 14px 40px -12px rgba(12, 25, 55, .45); }
+.toast[hidden] { display: none; }
+.toast a { color: #cfe0ff; font-weight: 800; }
+.toast small { color: inherit; opacity: .85; }
+.toast.error { background: #b3261e; }
+.toast.error a { color: #fff; }
+.chip.sure { background: var(--red); color: #fff; }
+#sync { min-width: 0; font-size: .72rem; color: var(--sub); text-align: right; text-decoration: none; max-width: 42%; line-height: 1.3; }
 #sync::before { content: "● "; font-size: .6rem; color: #b8bdc9; }
 #sync.ok::before { color: #2fbf71; }
 #sync.warn { color: var(--red); }

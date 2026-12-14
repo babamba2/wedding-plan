@@ -871,6 +871,23 @@
       },
     },
 
+    history: {
+      render() {
+        const head = '<header class="page"><h1>이전 버전</h1><p>저장할 때마다 기록이 남아요. 골라서 그때 내용으로 되돌릴 수 있어요.</p></header>';
+        if (noToken()) return `${head}<section class="card alert"><b>기록을 볼 수 없어요</b><p>${NO_TOKEN}</p></section>`;
+        if (!versions) return `${head}<p class="empty">기록을 읽는 중…</p>`;
+        if (historyError) return `${head}<section class="card alert"><b>${esc(historyError)}</b></section>`;
+        return `${head}<section class="card"><ul class="agenda">${versions.map((v, i) => {
+          const manual = v.message.startsWith("직접 저장");
+          const restored = v.message.startsWith("이전 버전");
+          return `<li><span class="kind ${manual ? "event" : restored ? "trip" : ""}">${manual ? "직접 저장" : restored ? "되돌림" : "자동"}</span>
+            <span class="what">${esc(stamp(v.date))}${restored ? `<br><small>${esc(v.message)}</small>` : ""}</span>
+            ${i ? `<button type="button" class="chip" data-restore="${esc(v.sha)}">불러오기</button>` : '<small>지금 버전</small>'}</li>`;
+        }).join("") || '<li class="hint">아직 기록이 없어요.</li>'}</ul>
+          <p class="hint">불러와도 기록은 지워지지 않아서 다시 돌아올 수 있어요. 청첩장 사진은 기록에 포함되지 않아요.</p></section>`;
+      },
+    },
+
     settings: {
       render() {
         return `<header class="page"><h1>설정</h1></header>
@@ -969,31 +986,110 @@
     clearTimeout(navigate.timer);
     navigate.timer = setTimeout(() => main.classList.remove("enter"), 700);
     render();
+    if (route().name === "history") { versions = null; render(); loadHistory(); }
     const { anchor } = route();
     if (anchor) document.getElementById(anchor)?.scrollIntoView();
     else scrollTo(0, 0);
   }
 
   // ---------- 동기화 ----------
-  let syncing = false;
-  let again = false;
   let timer;
+  let message = ""; // 다음 저장에 남길 기록 이름
+  let running = Promise.resolve(true);
 
   const badge = (text, cls = "") => { syncBadge.textContent = text; syncBadge.className = cls; };
 
-  async function sync() {
-    if (!local.token || !local.repo) { badge("이 기기에만 저장"); return; }
-    if (syncing) { again = true; return; }
-    syncing = true;
+  // 겹치지 않게 차례로 맞춘다. 성공하면 true.
+  const sync = () => (running = running.then(runSync));
+
+  async function runSync() {
+    if (!local.token || !local.repo) { badge("이 기기에만 저장"); return false; }
     badge("맞추는 중…");
     try {
-      if (await Store.syncWithGitHub(store, local)) render();
+      const label = message || undefined;
+      if (await Store.syncWithGitHub(store, local, undefined, label)) render();
+      if (label === message) message = "";
       badge("동기화됨", "ok");
+      return true;
     } catch (e) {
       badge(e.status ? e.message : "연결 실패 · 이 기기에는 저장됨", "warn");
-    } finally {
-      syncing = false;
-      if (again) { again = false; scheduleSync(); }
+      return false;
+    }
+  }
+
+  // ---------- 저장 버튼과 이전 버전 ----------
+  const saveButton = document.getElementById("save");
+  const toast = document.getElementById("toast");
+
+  function notify(html, cls = "") {
+    toast.innerHTML = html;
+    toast.className = `toast ${cls}`;
+    toast.hidden = false;
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(() => { toast.hidden = true; }, cls === "error" ? 8000 : 4000);
+  }
+
+  const noToken = () => !local.token || !local.repo;
+  const NO_TOKEN = 'GitHub 토큰이 없어요. <a href="#settings">설정에서 토큰 넣기</a>';
+
+  async function save() {
+    document.activeElement?.blur?.();
+    if (noToken()) {
+      badge("저장 안 됨 · 토큰 없음", "warn");
+      notify(`<b>저장 실패</b><br>${NO_TOKEN}<br><small>입력한 내용은 이 기기에만 남아 있어요.</small>`, "error");
+      return;
+    }
+    saveButton.disabled = true;
+    saveButton.textContent = "저장 중";
+    message = "직접 저장";
+    store.set("meta", "main", "savedAt", Date.now());
+    clearTimeout(timer);
+    const ok = await sync();
+    saveButton.disabled = false;
+    saveButton.textContent = "저장";
+    if (ok) notify('저장했어요. <a href="#history">이전 버전 보기</a>');
+    else notify(`<b>저장 실패</b><br>${esc(syncBadge.textContent)} <a href="#settings">설정 확인</a>`, "error");
+    versions = null;
+    if (route().name === "history") loadHistory();
+  }
+  saveButton.addEventListener("click", save);
+  toast.addEventListener("click", () => { toast.hidden = true; });
+
+  let versions = null; // 저장 기록 (아직 안 읽었으면 null)
+  let historyError = "";
+
+  async function loadHistory() {
+    if (noToken()) return;
+    historyError = "";
+    try {
+      versions = await Store.listVersions(local);
+    } catch (e) {
+      versions = [];
+      historyError = e.status ? e.message : "기록을 읽지 못했어요. 인터넷 연결을 확인하세요.";
+    }
+    if (route().name === "history") render();
+  }
+
+  const stamp = (iso) => new Date(iso).toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
+
+  async function restoreVersion(sha) {
+    const version = versions.find((v) => v.sha === sha);
+    notify("불러오는 중…");
+    try {
+      const snapshot = await Store.loadVersion(local, sha);
+      // 상대가 방금 고친 것까지 받은 뒤에 되돌려야 빠지는 칸이 없다.
+      if (!(await sync())) throw new Error("sync");
+      message = `이전 버전 불러오기 (${stamp(version.date)})`;
+      const count = store.restore(snapshot);
+      clearTimeout(timer);
+      if (count && !(await sync())) throw new Error("sync");
+      if (!count) message = "";
+      notify(count ? `${stamp(version.date)} 버전을 불러왔어요. ${count}칸이 바뀌었어요.` : "지금 내용과 같은 버전이에요.");
+      versions = null;
+      render();
+      loadHistory();
+    } catch {
+      notify("<b>불러오지 못했어요.</b><br>잠시 뒤에 다시 해 주세요.", "error");
     }
   }
 
@@ -1081,6 +1177,16 @@
       navigator.clipboard.writeText(el.dataset.copy).then(() => { el.textContent = "복사됨"; });
     } else if (el.matches("[data-invite-export]")) {
       download("invitation.html", Invite.page(inviteData(), photos()), "text/html;charset=utf-8");
+    } else if (el.dataset.restore) {
+      // 두 번 눌러야 되돌린다.
+      if (!el.classList.contains("sure")) {
+        el.classList.add("sure");
+        el.textContent = "한 번 더";
+        setTimeout(() => { el.classList.remove("sure"); el.textContent = "불러오기"; }, 3000);
+        return;
+      }
+      el.disabled = true;
+      restoreVersion(el.dataset.restore);
     } else if (el.matches("[data-del]")) {
       // 두 번 눌러야 지워진다.
       if (!el.classList.contains("sure")) {

@@ -22,6 +22,7 @@
     <a class="brand" href="#home">우리 결혼 플랜</a>
     <a id="dday" href="#home">예식일 입력</a>
     <a id="sync" href="#settings">이 기기에만 저장</a>
+    <button type="button" id="save">저장</button>
   </header>
   <nav aria-label="메뉴">
     <a href="#home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg><span>홈</span></a>
@@ -35,10 +36,12 @@
     <a href="#guests" class="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2 1 3 3 3 6"/></svg><span>하객·축의</span></a>
     <a href="#day" class="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg><span>당일</span></a>
     <a href="#guide" class="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h13v16H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h11"/></svg><span>가이드</span></a>
+    <a href="#history" class="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 9M4 4v5h5M12 8v4l3 2"/></svg><span>이전 버전</span></a>
     <a href="#settings" class="extra"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></svg><span>설정</span></a>
     <button type="button" class="morebtn" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>더보기</span></button>
   </nav>
   <p id="inapp" class="inapp" hidden>카카오톡 안에서는 캘박과 저장이 잘 안 될 수 있어요. <a id="inapp-open">Safari·삼성 인터넷 등 기본 브라우저로 열기</a></p>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <main id="main"><noscript>자바스크립트를 켜 주세요.</noscript></main>
   <script src="js/store.js"></script>
   <script src="js/content.js"></script>
