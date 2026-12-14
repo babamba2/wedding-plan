@@ -128,6 +128,11 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .55; }
 .pay:is(em, .kind) { background: #fbe3e3; color: #a12d2d; }
 .due-pay { font-size: 1.1rem; }
 .due-pay b { color: var(--accent); font-size: 1.3rem; }
+.clock { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 4.5em; }
+.role { display: grid; grid-template-columns: minmax(8em, 1.2fr) 1fr 1fr 1.4fr auto auto; gap: 6px; align-items: center;
+  padding: 8px 0; border-bottom: 1px solid var(--line); }
+.role input { width: 100%; min-width: 0; }
+.role ~ button { margin-top: 12px; }
 .alert { border-color: var(--warn); background: #fff6f1; }
 .star { color: var(--warn); }
 .calbak { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: .75rem; }
@@ -144,6 +149,8 @@ label.due input:not([type="checkbox"]) { display: inline-block; width: auto; mar
 .event input[type="text"] { flex: 1 1 160px; }
 
 @media (max-width: 600px) {
+  .role { grid-template-columns: 1fr 1fr; }
+  .role b { grid-column: 1 / -1; }
   .calendar { padding: 10px; }
   .agenda li { flex-wrap: wrap; }
   .agenda .what { flex-basis: 60%; }

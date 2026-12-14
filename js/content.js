@@ -124,5 +124,23 @@
     ] },
   ];
 
-  window.Content = { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES };
+  // 당일 담당. id 는 저장 데이터와 연결된다.
+  const ROLES = [
+    ["r-desk-g", "신랑측 축의 접수"], ["r-desk-b", "신부측 축의 접수"], ["r-ticket", "식권 관리"],
+    ["r-ring", "반지 보관"], ["r-bag", "신부 가방·휴대폰 보관"], ["r-bouquet", "부케 챙기기·받기"],
+    ["r-mc", "사회자"], ["r-song", "축가·연주"], ["r-parents", "부모님·어르신 안내"],
+    ["r-money", "잔금 결제·사례 봉투"], ["r-contact", "당일 연락 대표"],
+  ].map(([id, name]) => ({ id, name }));
+
+  // [예식 시작 기준 분, 할 일]. 일반적인 기준이라 예식장 안내에 맞춰 조정한다.
+  const TIMELINE = [
+    [-240, "혼주 메이크업 시작 (예식 3~4시간 전)"],
+    [-90, "신부 부케 준비"],
+    [-60, "접수 담당과 혼주 자리 잡기"],
+    [-30, "사회자·주례 도착, 식사 시작"],
+    [0, "예식 시작"],
+    [90, "식사 마감 · 예식비와 식대 정산"],
+  ];
+
+  window.Content = { ROLES, TIMELINE, TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES };
 })();

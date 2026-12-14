@@ -3,7 +3,7 @@
 
   const DATA_KEY = "wedding-plan:data";
   const LOCAL_KEY = "wedding-plan:local"; // 이 기기에만 남는 설정 (토큰 포함)
-  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES } = window.Content;
+  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES, ROLES, TIMELINE } = window.Content;
 
   const main = document.getElementById("main");
   const syncBadge = document.getElementById("sync");
@@ -137,10 +137,14 @@
   }
 
   function guestTotals() {
-    const t = { groom: 0, bride: 0, attending: 0, declined: 0, invited: 0 };
+    const t = { groom: 0, bride: 0, attending: 0, declined: 0, invited: 0, giftGroom: 0, giftBride: 0, thanks: 0 };
     for (const id of store.ids("guest")) {
       const count = num(store.get("guest", id, "count", 1));
       const status = store.get("guest", id, "attend", "미정");
+      // 참석하지 않아도 축의금은 보낼 수 있다.
+      const gift = num(store.get("guest", id, "gift"));
+      t[store.get("guest", id, "side", "groom") === "bride" ? "giftBride" : "giftGroom"] += gift;
+      if (gift > 0 && store.get("guest", id, "thanked", false) !== true) t.thanks += 1;
       if (status === "불참") { t.declined += count; continue; }
       t[store.get("guest", id, "side", "groom")] += count;
       if (status === "참석") t.attending += count;
@@ -228,6 +232,17 @@
   const ahead = () => calendarItems().filter((i) => !i.done && i.date >= toIso(new Date()));
   // 캘박할 것: 위 일정에 밀린 할 일을 더한다.
   const toExport = () => [...calendarItems().filter((i) => canBeLate(i) && isLate(i)), ...ahead()].map(forPhone);
+
+  const roles = () => [
+    ...ROLES.filter((r) => !store.get("role", r.id, "_del", false)),
+    ...store.ids("role").filter((id) => store.get("role", id, "custom", false)).map((id) => ({ id, name: store.get("role", id, "name") })),
+  ];
+
+  // 도우미에게 보낼 글
+  const rolesText = () => [`[결혼식 당일 담당] ${meta("date")} ${meta("time")} ${venue()}`.trim(),
+    ...roles().filter((r) => String(store.get("role", r.id, "person")).trim())
+      .map((r) => `- ${r.name}: ${[store.get("role", r.id, "person"), store.get("role", r.id, "phone"), store.get("role", r.id, "memo")].filter(Boolean).join(" / ")}`),
+  ].join("\n");
 
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
@@ -515,7 +530,7 @@
       render() {
         const ids = store.ids("guest").sort();
         const sides = [["groom", groom()], ["bride", bride()]];
-        return `<header class="page"><h1>하객</h1></header>
+        return `<header class="page"><h1>하객 · 축의금</h1><p>예식 후에는 받은 축의금과 감사 인사를 여기에 기록해요.</p></header>
           <section class="card">
             <label>홀 최소 보증인원${input("meta", "main", "guarantee", { kind: "number", label: "보증인원" })}</label>
             <div id="totals"></div>
@@ -527,7 +542,7 @@
             <button>추가</button>
           </form>
           <section class="card scroll">${ids.length ? `<table>
-            <thead><tr><th>이름</th><th>쪽</th><th>인원</th><th>관계</th><th>전달</th><th>참석</th><th></th></tr></thead>
+            <thead><tr><th>이름</th><th>쪽</th><th>인원</th><th>관계</th><th>전달</th><th>참석</th><th>축의(만원)</th><th>감사 인사</th><th></th></tr></thead>
             <tbody>${ids.map((id) => `<tr>
               <td>${input("guest", id, "name", { label: "이름" })}</td>
               <td><select data-k="guest/${id}/side" aria-label="어느 쪽">${sides.map(([v, l]) =>
@@ -536,6 +551,8 @@
               <td>${input("guest", id, "relation", { placeholder: "친척·직장·친구", label: "관계" })}</td>
               <td>${input("guest", id, "invited", { kind: "check", label: "청첩장 전달" })}</td>
               <td>${select("guest", id, "attend", ["미정", "참석", "불참"], "참석 여부")}</td>
+              <td>${input("guest", id, "gift", { kind: "number", label: "축의금" })}</td>
+              <td>${input("guest", id, "thanked", { kind: "check", label: "감사 인사 완료" })}</td>
               <td>${delButton("guest", id)}</td></tr>`).join("")}</tbody>
           </table>` : '<p class="empty">아직 하객이 없어요.</p>'}</section>`;
       },
@@ -547,7 +564,45 @@
             <div><small>${esc(bride())} 쪽</small><b>${g.bride}명</b></div>
             <div><small>참석 확정</small><b>${g.attending}명</b></div>
           </div><p class="${need && g.total < need ? "warn" : "hint"}">불참을 뺀 예상 ${g.total}명 · 청첩장 전달 ${g.invited}명${need
-            ? ` · 보증인원 대비 ${g.total - need >= 0 ? "+" : ""}${g.total - need}명` : ""}</p>` };
+            ? ` · 보증인원 대비 ${g.total - need >= 0 ? "+" : ""}${g.total - need}명` : ""}</p>
+          <div class="figures">
+            <div><small>${esc(groom())} 쪽 축의</small><b>${won(g.giftGroom)}</b></div>
+            <div><small>${esc(bride())} 쪽 축의</small><b>${won(g.giftBride)}</b></div>
+            <div><small>축의 합계</small><b>${won(g.giftGroom + g.giftBride)}</b></div>
+          </div>${g.thanks ? `<p class="warn">감사 인사를 아직 안 한 분이 ${g.thanks}건 있어요.</p>` : ""}` };
+      },
+    },
+
+    day: {
+      render() {
+        const time = meta("time");
+        const at = (offset) => {
+          if (!/^\d{2}:\d{2}$/.test(time)) return offset ? `${offset > 0 ? "+" : "−"}${Math.abs(offset)}분` : "예식";
+          const total = (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + offset + 1440) % 1440;
+          return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+        };
+        return `<header class="page"><h1>당일 담당표</h1><p>${meta("date") ? `${longDate(meta("date"))} ${esc(time)} ${esc(venue())}` : "예식일과 시간은 홈에서 넣어요."}</p></header>
+          <section class="card"><h2>당일 시간표</h2>
+            <ul class="agenda">${TIMELINE.map(([offset, what]) => `<li><b class="clock">${at(offset)}</b><span class="what">${esc(what)}</span></li>`).join("")}</ul>
+            <p class="hint">일반적인 기준이에요. 예식장 안내에 맞춰 확인하세요.</p>
+          </section>
+          <section class="card"><h2>누가 맡나요</h2><div id="roleState"></div>
+            ${roles().map((r) => {
+              const phone = String(store.get("role", r.id, "phone")).replace(/[^0-9+]/g, "");
+              return `<div class="role"><b>${esc(r.name)}</b>
+                ${input("role", r.id, "person", { placeholder: "담당자", label: `${r.name} 담당자` })}
+                ${input("role", r.id, "phone", { kind: "tel", placeholder: "연락처", label: `${r.name} 연락처` })}
+                ${input("role", r.id, "memo", { placeholder: "메모", label: `${r.name} 메모` })}
+                ${phone ? `<a href="tel:${phone}">전화</a>` : ""}
+                ${delButton("role", r.id)}</div>`;
+            }).join("")}
+            <button type="button" data-copy-roles>담당표 복사 (카톡으로 보내기)</button> <small id="copied" role="status"></small>
+          </section>
+          <form class="add" data-add="role"><input name="name" required placeholder="새 역할" aria-label="새 역할"><button>추가</button></form>`;
+      },
+      live() {
+        const open = roles().filter((r) => !String(store.get("role", r.id, "person")).trim()).length;
+        return { roleState: open ? `<p class="warn">담당이 정해지지 않은 역할 ${open}개</p>` : '<p class="hint">모든 역할에 담당이 있어요.</p>' };
       },
     },
 
@@ -719,7 +774,7 @@
     const type = form.dataset.add;
     const id = newId();
     if (type === "task") values.before = PHASE_DAYS[values.phase];
-    if (["task", "budget", "decision"].includes(type)) values.custom = true;
+    if (["task", "budget", "decision", "role"].includes(type)) values.custom = true;
     if (type === "pay") {
       // 낸 사람이 정해졌고 날짜가 지났거나 오늘이면 이미 낸 것으로 본다.
       values.done = values.date !== "" && values.date <= toIso(new Date());
@@ -747,6 +802,9 @@
       }
       store.remove(...el.dataset.del.split("/"));
       render();
+    } else if (el.matches("[data-copy-roles]")) {
+      const done = (text) => { document.getElementById("copied").textContent = text; };
+      navigator.clipboard.writeText(rolesText()).then(() => done("복사했어요."), () => done("복사하지 못했어요."));
     } else if (el.dataset.settle) {
       const net = Number(el.dataset.settle);
       const record = { label: "정산 송금", amount: Math.abs(net), kind: "정산", payer: net > 0 ? "bride" : "groom", date: toIso(new Date()), done: true };
