@@ -1225,7 +1225,28 @@
     versions = null;
     if (route().name === "history") loadHistory();
   }
-  saveButton.addEventListener("click", save);
+  // 저장은 비밀번호(관리자 비밀번호와 같다)를 넣어야 한다. 화면에서 막는 장치일 뿐이다.
+  const saveGate = document.getElementById("saveLock");
+  const saveLockPw = document.getElementById("saveLockPw");
+  const saveLockWarn = document.getElementById("saveLockWarn");
+  saveButton.addEventListener("click", () => {
+    if (noToken()) { save(); return; }
+    saveLockPw.value = "";
+    saveLockWarn.hidden = true;
+    saveGate.showModal();
+    saveLockPw.focus();
+  });
+  document.getElementById("saveLockCancel").addEventListener("click", () => saveGate.close());
+  document.getElementById("saveLockForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!(await checkAdmin(saveLockPw.value))) {
+      saveLockWarn.hidden = false;
+      saveLockPw.select();
+      return;
+    }
+    saveGate.close();
+    save();
+  });
   toast.addEventListener("click", () => { toast.hidden = true; });
 
   let versions = null; // 저장 기록 (아직 안 읽었으면 null)

@@ -16,7 +16,7 @@
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="stylesheet" href="css/jua.css?v=11">
-  <link rel="stylesheet" href="css/style.css?v=23">
+  <link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
   <header class="top">
@@ -49,6 +49,15 @@
   </nav>
   <p id="inapp" class="inapp" hidden>카카오톡 안에서는 캘박과 저장이 잘 안 될 수 있어요. <a id="inapp-open">Safari·삼성 인터넷 등 기본 브라우저로 열기</a></p>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="saveLock" aria-labelledby="saveLockTitle">
+    <form method="dialog" id="saveLockForm">
+      <h2 id="saveLockTitle">저장 비밀번호</h2>
+      <p>비밀번호를 넣어야 저장돼요.</p>
+      <input type="password" inputmode="numeric" autocomplete="off" maxlength="12" required aria-label="저장 비밀번호" id="saveLockPw">
+      <p class="warn" id="saveLockWarn" hidden>비밀번호가 맞지 않아요.</p>
+      <div class="btns"><button type="button" class="ghost" id="saveLockCancel">취소</button><button type="submit">저장</button></div>
+    </form>
+  </dialog>
   <section id="login" class="card login" hidden>
     <h1>우리 결혼 플랜</h1>
     <p>이 기기에서는 한 번만 넣으면 돼요.</p>
@@ -73,7 +82,7 @@
   <script src="js/invite.js?v=20"></script><script src="js/maps.js?v=1"></script>
   <script src="js/pin.js?v=11"></script>
   <script src="js/lock.js?v=12"></script>
-  <script src="js/app.js?v=22"></script>
+  <script src="js/app.js?v=23"></script>
   <script src="js/music.js?v=1"></script>
 </body>
 </html>
