@@ -353,27 +353,51 @@
   const sky = () => `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
     <ellipse cx="330" cy="165" rx="290" ry="75"/><circle cx="170" cy="135" r="75"/><circle cx="285" cy="100" r="95"/>
     <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`
-    + (sticker ? ["g", "b"].map((c) => `<img class="buddy bun ${c}" src="${esc(sticker)}" alt="">`).join("") : bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
+    + (stickers.length ? ["g", "b"].map((c, i) => `<img class="buddy bun ${c}" src="${art(i)}" alt="">`).join("") : bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
       `<path class="fur" d="M36 45C20 42 16 10 27 8s18 20 19 36z"/><path class="fur" d="M57 44c-1-20 8-32 18-31s14 14 8 25c-4 6-10 3-9-3 1-5-2-8-6-4-3 3-4 8-3 14z"/>`)
     + bunny("b", `<circle class="bloom" cx="29" cy="49" r="7"/><circle class="bloom" cx="39" cy="43" r="5"/>`,
       `<path class="veil" d="M50 36C18 38 8 74 10 100h80C92 74 82 38 50 36z"/><path class="fur" d="M38 45C26 30 26 7 36 6s14 22 12 38z"/><path class="fur" d="M53 44c-2-18 4-37 14-37s9 24-4 39z"/>`));
   let infoOpen = false;
 
-  // 노랑 토끼 테마의 스티커 그림. 공개 저장소에 두지 않고, 비공개 데이터 저장소에 있으면 가져다 쓴다.
-  const STICKER_KEY = "wedding-plan:sticker";
-  let sticker = localStorage.getItem(STICKER_KEY) || "";
-  async function loadSticker() {
+  // 우사기 테마의 그림. 공개 저장소에 두지 않고, 비공개 데이터 저장소의 stickers/ 폴더에 있는 것을 모두 가져다 쓴다.
+  const STICKERS_KEY = "wedding-plan:stickers";
+  const readStickers = () => { const list = readJson(STICKERS_KEY); return Array.isArray(list) ? list : []; };
+  let stickers = readStickers();
+  const art = (i) => esc(stickers[i % stickers.length].url);
+  async function loadStickers() {
     if (!local.token || !local.repo) return;
-    try {
-      const res = await fetch(`https://api.github.com/repos/${local.repo}/contents/stickers/usagi.png`,
+    const get = async (path) => {
+      const res = await fetch(`https://api.github.com/repos/${local.repo}/contents/${path}`,
         { headers: { Authorization: `Bearer ${local.token}`, Accept: "application/vnd.github+json" }, cache: "no-store" });
-      if (res.status !== 200) return;
-      const url = `data:image/png;base64,${(await res.json()).content.replace(/\s/g, "")}`;
-      if (url === sticker) return;
-      sticker = url;
-      localStorage.setItem(STICKER_KEY, url);
+      if (res.status !== 200) throw new Error(res.status);
+      return res.json();
+    };
+    try {
+      const files = (await get("stickers")).filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f.name) && f.size <= 700000).slice(0, 24);
+      const list = [];
+      for (const f of files) {
+        const had = stickers.find((x) => x.sha === f.sha);
+        if (had) { list.push(had); continue; }
+        const ext = f.name.split(".").pop().toLowerCase().replace("jpg", "jpeg");
+        const body = await get(`stickers/${encodeURIComponent(f.name)}`);
+        list.push({ sha: f.sha, url: `data:image/${ext};base64,${body.content.replace(/\s/g, "")}` });
+      }
+      if (list.map((x) => x.sha).join() === stickers.map((x) => x.sha).join()) return;
+      stickers = list;
+      try { localStorage.setItem(STICKERS_KEY, JSON.stringify(list)); } catch { /* 공간이 부족하면 이번에만 보여 준다. */ }
       render();
     } catch { /* 못 가져오면 직접 그린 토끼를 그대로 쓴다. */ }
+  }
+
+  // 화면 곳곳에 그림을 흩어 놓는다.
+  function decorate(name) {
+    if (currentTheme() !== "bunny" || !stickers.length) return;
+    const img = (i, cls = "") => `<img class="usagi ${cls}" src="${art(i)}" alt="">`;
+    const order = Object.keys(VIEWS).indexOf(name);
+    main.querySelector("header.page")?.insertAdjacentHTML("beforeend", img(order, "corner"));
+    main.querySelector(".urgent, .alert")?.insertAdjacentHTML("beforeend", img(order + 2, "peek"));
+    main.insertAdjacentHTML("beforeend", `<div class="parade" aria-hidden="true">${
+      [0, 1, 2, 3, 4, 5].map((i) => img(order + i, i % 2 ? "flip" : "")).join("")}</div>`);
   }
 
   const THEMES = [
@@ -1011,6 +1035,7 @@
     const { name } = route();
     main.innerHTML = VIEWS[name].render();
     refreshLive();
+    decorate(name);
     document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${name}`));
     moreButton.classList.toggle("on", Boolean(nav.querySelector("a.extra.on")));
   }
@@ -1188,7 +1213,7 @@
     if (form.matches("[data-connect]")) {
       local.repo = values.repo.trim();
       local.token = values.token.trim() || local.token;
-      setTimeout(() => { applyTheme(); render(); loadSticker(); });
+      setTimeout(() => { applyTheme(); render(); loadStickers(); });
       saveLocal();
       document.activeElement.blur();
       render();
@@ -1285,8 +1310,8 @@
       render();
     } else if (el.matches("[data-disconnect]")) {
       delete local.token;
-      sticker = "";
-      localStorage.removeItem(STICKER_KEY);
+      stickers = [];
+      localStorage.removeItem(STICKERS_KEY);
       applyTheme();
       saveLocal();
       badge("이 기기에만 저장");
@@ -1313,5 +1338,6 @@
   applyTheme();
   navigate();
   sync();
-  loadSticker();
+  localStorage.removeItem("wedding-plan:sticker"); // 예전 한 장짜리 저장분
+  loadStickers();
 })();

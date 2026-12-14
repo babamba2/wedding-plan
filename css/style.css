@@ -394,3 +394,14 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 :root[data-theme="bunny"] .bar span { background: #f7cd5d; }
 :root[data-theme="bunny"] .buddy.bun.g { left: max(2px, calc(50% - 370px)); }
 :root[data-theme="bunny"] .buddy.bun.b { right: max(2px, calc(50% - 370px)); }
+:root[data-theme="bunny"] :is(h1, h2, .brand, .dday, .stat b, .sign b, .big) { font-family: Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-weight: 400; letter-spacing: -.01em; }
+.usagi { pointer-events: none; user-select: none; height: auto; }
+header.page { position: relative; }
+header.page:has(.corner) { padding-right: 90px; min-height: 80px; }
+.usagi.corner { position: absolute; right: 0; top: 0; width: 80px; max-height: 92px; object-fit: contain; }
+:is(.urgent, .alert):has(.peek) { position: relative; }
+:is(.urgent, .alert):has(.peek) h2 { padding-right: 60px; }
+.usagi.peek { position: absolute; right: 12px; top: 8px; width: 50px; max-height: 56px; object-fit: contain; }
+.parade { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin-top: 22px; }
+.parade img { flex: 1 1 0; min-width: 0; max-width: 100px; max-height: 110px; object-fit: contain; }
+.usagi.flip { transform: scaleX(-1); }

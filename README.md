@@ -44,3 +44,6 @@ node --test
 
 설정에서 테마(파스텔·로즈·숲·밤하늘, 토큰을 넣으면 우사기)를 기기마다 고를 수 있어요.
 js/css 를 고치면 index.html 의 `?v=` 숫자를 올려 주세요.
+
+우사기 테마의 그림은 비공개 데이터 저장소의 `stickers/` 폴더에서 읽어요(png·jpg·gif·webp, 장당 700KB 이하, 24장까지).
+제목 글꼴 Jua 는 OFL 라이선스예요(css/jua/OFL.txt).
