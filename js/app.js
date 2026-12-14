@@ -428,6 +428,50 @@
   }
 
   // 화면 곳곳에 그림을 흩어 놓는다.
+  const DAY_COLORS = ["#e5484d", "#f08c00", "#2f9e44", "#1c7ed6", "#7048e8", "#d6336c", "#0c8599"];
+  function tripPlaces() {
+    const out = [];
+    for (const id of store.ids("dest")) {
+      const name = String(store.get("dest", id, "name")).trim();
+      const status = store.get("dest", id, "status");
+      if (name && status !== "제외") out.push({ name, kind: `여행지 · ${status || "후보"}`, color: status === "확정" ? "#4a2e21" : "#9a8f87" });
+    }
+    for (const b of bookings()) {
+      const name = String(store.get("book", b.id, "place")).trim();
+      if (name) out.push({ name, kind: `${store.get("book", b.id, "type") || "예약"} · ${store.get("book", b.id, "title")}`, color: "#3b5bdb" });
+    }
+    const n = tripNights();
+    if (n >= 0 && n <= 30) {
+      for (let i = 0; i <= n; i++) {
+        const iso = addDays(tripStart(), i);
+        const color = DAY_COLORS[i % DAY_COLORS.length];
+        Maps.stops(store.get("day", iso.replace(/-/g, ""), "places")).forEach((name, j) =>
+          out.push({ name, kind: `${i + 1}일차 · ${j + 1}번째`, color, label: String(i + 1), group: `d${i}` }));
+      }
+    }
+    return out;
+  }
+
+  function drawTripMap() {
+    const el = document.getElementById("tripMap");
+    const note = document.getElementById("tripMapNote");
+    if (!el) return;
+    const places = tripPlaces();
+    if (!places.length) { el.hidden = true; note.textContent = "여행지나 숙소 주소, 날짜별 가는 곳을 적으면 여기 지도에 핀으로 나와요."; return; }
+    TripMap.draw(el, places, local, (state, missing = []) => {
+      if (!note.isConnected) return;
+      const msg = {
+        nokey: '구글 지도 키가 아직 없어요. <a href="#admin">관리자 화면</a>에서 넣어 주세요.',
+        badkey: '구글 지도 키가 맞지 않거나 이 사이트 주소에서 쓸 수 없어요. <a href="#admin">관리자 화면</a>에서 확인해 주세요.',
+        error: "지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.",
+        empty: "적어 둔 장소를 지도에서 찾지 못했어요. 주소나 정확한 이름으로 적어 보세요.",
+        ok: `저장한 장소 ${places.length - missing.length}곳이 지도에 나와요. 같은 날 장소는 선으로 이어져요.`,
+      }[state];
+      if (state === "nokey" || state === "badkey" || state === "error") el.hidden = true;
+      note.innerHTML = msg + (state === "ok" && missing.length ? ` 못 찾은 곳: ${esc(missing.join(", "))}` : "");
+    });
+  }
+
   function decorate(name) {
     if (currentTheme() !== "bunny" || !stickers.length) return;
     const img = (i, cls = "") => `<img class="usagi ${cls}" src="${art(i)}" alt="">`;
@@ -689,8 +733,6 @@
             <iframe src="${esc(src)}" loading="lazy" referrerpolicy="no-referrer" title="${label}"></iframe></details>` : "");
         const mapLinks = (q) => (String(q).trim() ? `<p class="maplinks"><a href="${esc(Maps.search(q))}" target="_blank" rel="noopener noreferrer">구글 지도 ↗</a>
             <a href="${esc(Maps.directions(q))}" target="_blank" rel="noopener noreferrer">길찾기 ↗</a></p>` : "");
-        const picked = store.ids("dest").filter((id) => store.get("dest", id, "status") === "확정")
-          .map((id) => String(store.get("dest", id, "name"))).filter((n) => n.trim());
         const dests = store.ids("dest");
         const books = bookings().sort((a, b) => String(a.date || "9").localeCompare(String(b.date || "9")));
         const nights = tripNights();
@@ -705,7 +747,11 @@
             <label>우리가 원하는 여행 ${input("meta", "main", "tripMemo", { kind: "area", placeholder: "휴식인지 관광인지, 꼭 하고 싶은 것, 피하고 싶은 것", label: "원하는 여행" })}</label>
             ${tripStart() ? '<p class="hint">출발일에 맞춘 할 일이 <a href="#checklist">체크리스트</a>와 <a href="#calendar">캘린더</a>에 들어갔어요.</p>'
               : '<p class="hint">출발일을 넣으면 항공·숙소를 언제 예약할지 캘린더가 알려줘요.</p>'}
-            ${picked.length ? `<iframe class="tripmap" src="${esc(Maps.embed(picked[0], 9))}" loading="lazy" referrerpolicy="no-referrer" title="${esc(picked[0])} 지도"></iframe>` : ""}
+          </section>
+
+          <section class="card"><h2>여행 지도</h2>
+            <div id="tripMap" class="gmap" role="region" aria-label="저장한 장소 지도"></div>
+            <p class="hint" id="tripMapNote">여행지·숙소·날짜별 가는 곳이 핀으로 나와요. 같은 날 장소는 선으로 이어져요.</p>
           </section>
 
           <h2 class="group">여행지 후보</h2>
@@ -1046,6 +1092,19 @@
               <button>비밀번호 저장</button>
             </form>
           </section>`}
+          ${noToken() ? "" : `<section class="card"><h2>구글 지도 키</h2>
+            <p>신혼여행 지도에 쓰는 키예요. 공개 사이트가 아니라 <b>비공개 저장소의 maps.json</b>에 저장돼요.</p>
+            <ol>
+              <li>Google Cloud 콘솔에서 프로젝트를 만들고 결제 계정을 연결</li>
+              <li>API 및 서비스 → 라이브러리에서 <b>Maps JavaScript API</b>와 <b>Geocoding API</b> 사용 설정</li>
+              <li>사용자 인증 정보 → API 키 만들기</li>
+              <li>키 제한: 애플리케이션 제한은 <b>웹사이트</b>, 주소는 <code>https://babamba2.github.io/*</code>. API 제한은 위 두 개만</li>
+            </ol>
+            <form class="stack" data-mapkey>
+              <label>API 키<input name="key" type="password" required autocomplete="off" placeholder="${localStorage.getItem("wedding-plan:maps-key") ? "저장됨 (바꾸려면 새로 입력)" : "AIza..."}"></label>
+              <button>키 저장</button>
+            </form>
+          </section>`}
           <p><button type="button" class="ghost" data-admin-close>관리자 화면 닫기</button></p>`;
       },
     },
@@ -1117,6 +1176,7 @@
     main.innerHTML = VIEWS[name].render();
     refreshLive();
     decorate(name);
+    if (name === "trip") drawTripMap();
     document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === `#${name}`));
     moreButton.classList.toggle("on", Boolean(nav.querySelector("a.extra.on")));
   }
@@ -1427,6 +1487,15 @@
       sync();
       return;
     }
+    if (form.matches("[data-mapkey]")) {
+      TripMap.saveKey(local, values.key).then(() => {
+        form.reset();
+        document.activeElement.blur();
+        notify('지도 키를 저장했어요. <a href="#trip">신혼여행 지도 보기</a>');
+        render();
+      }).catch(() => notify("<b>저장하지 못했어요.</b><br>인터넷 연결을 확인하고 다시 해 주세요.", "error"));
+      return;
+    }
     if (form.matches("[data-pin]")) {
       saveLock(values.pin).then(() => {
         form.reset();
@@ -1531,6 +1600,7 @@
       location.hash = "settings";
     } else if (el.matches("[data-disconnect]")) {
       delete local.token;
+      TripMap.forget();
       stickers = [];
       localStorage.removeItem(STICKERS_KEY);
       applyTheme();
