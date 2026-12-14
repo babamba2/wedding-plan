@@ -18,7 +18,7 @@
   // ---------- 공통 ----------
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const num = (v) => Number(v) || 0;
-  const won = (v) => `${Math.round(v).toLocaleString("ko-KR")}만원`;
+  const won = (v) => `${v.toLocaleString("ko-KR", { maximumFractionDigits: 1 })}만원`;
   const newId = () => `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const meta = (field, fallback = "") => store.get("meta", "main", field, fallback);
   const groom = () => meta("groom") || "신랑";
@@ -56,7 +56,7 @@
     const attrs = `data-k="${type}/${id}/${field}" aria-label="${esc(label || placeholder)}" class="${cls}"`;
     if (kind === "area") return `<textarea ${attrs} placeholder="${esc(placeholder)}" rows="3">${esc(value)}</textarea>`;
     if (kind === "check") return `<input type="checkbox" ${attrs} ${value === true ? "checked" : ""}>`;
-    const extra = kind === "number" ? 'min="0" inputmode="numeric"' : "";
+    const extra = kind === "number" ? 'min="0" step="any" inputmode="decimal"' : "";
     return `<input type="${kind}" ${attrs} ${extra} value="${esc(value)}" placeholder="${esc(placeholder)}">`;
   }
 
@@ -80,9 +80,11 @@
 
   // ---------- 계산 ----------
   function tasks() {
-    const builtIn = TASKS.filter((t) => !store.get("task", t.id, "_del", false));
+    const builtIn = TASKS.filter((t) => !store.get("task", t.id, "_del", false))
+      .map((t) => ({ ...t, before: num(store.get("task", t.id, "before", t.before)) }));
     const custom = store.ids("task").filter((id) => store.get("task", id, "custom", false)).map((id) => ({
-      id, custom: true, title: store.get("task", id, "title"), act: store.get("task", id, "title"), tip: "",
+      id, custom: true, title: store.get("task", id, "title"), act: store.get("task", id, "title"),
+      tip: store.get("task", id, "tip"), must: store.get("task", id, "must", false) === true,
       before: num(store.get("task", id, "before", 30)), phase: store.get("task", id, "phase"),
     }));
     // 직접 바꾼 날짜가 있으면 그것, 없으면 예식일에서 계산한 권장일
@@ -99,6 +101,27 @@
     return [...builtIn, ...custom];
   }
 
+  const PAYERS = () => [["groom", groom()], ["bride", bride()], ["joint", "공동 통장"],
+    ["groomFam", `${groom()} 부모님`], ["brideFam", `${bride()} 부모님`]];
+  const SPLITS = () => [["both", "함께"], ["groom", groom()], ["bride", bride()]];
+  const PAY_KINDS = ["계약금", "중도금", "잔금", "일시불", "추가금", "정산"];
+
+  const payments = () => store.ids("pay").map((id) => ({
+    id, label: store.get("pay", id, "label"), amount: num(store.get("pay", id, "amount")),
+    date: store.get("pay", id, "date"), item: store.get("pay", id, "item"), kind: store.get("pay", id, "kind", "일시불"),
+    payer: store.get("pay", id, "payer", "joint"), split: store.get("pay", id, "split", "both"),
+    done: store.get("pay", id, "done", false) === true,
+  })).sort((a, b) => Number(a.done) - Number(b.done) || String(a.date || "9").localeCompare(String(b.date || "9")));
+
+  const paidFor = (itemId) => payments().filter((p) => p.done && p.kind !== "정산" && p.item === itemId)
+    .reduce((sum, p) => sum + p.amount, 0);
+
+  const groomPercent = () => (meta("groomShare") === "" ? 50 : num(meta("groomShare")));
+
+  // 값과 보이는 이름이 다른 선택 상자
+  const pick = (key, value, pairs, label) => `<select ${key} aria-label="${esc(label)}">${pairs
+    .map(([v, l]) => `<option value="${esc(v)}" ${v === value ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+
   function budgetTotals() {
     const t = { estimate: 0, actual: 0, paid: 0, expected: 0 };
     for (const r of budgetRows()) {
@@ -106,9 +129,9 @@
       const a = num(store.get("budget", r.id, "actual"));
       t.estimate += e;
       t.actual += a;
-      t.paid += num(store.get("budget", r.id, "paid"));
       t.expected += a || e; // 확정 금액이 있으면 그것, 없으면 예상
     }
+    t.paid = payments().filter((p) => p.done && p.kind !== "정산").reduce((sum, p) => sum + p.amount, 0);
     t.target = num(meta("budget"));
     return t;
   }
@@ -150,7 +173,7 @@
   // 날짜별 일정: 예식, 직접 넣은 일정, 업체 방문, 할 일 마감
   function calendarItems() {
     const items = [];
-    if (meta("date")) items.push({ uid: "wedding", date: meta("date"), kind: "wedding", title: venue() ? `결혼식 · ${venue()}` : "결혼식" });
+    if (meta("date")) items.push({ uid: "wedding", date: meta("date"), kind: "wedding", time: meta("time"), title: venue() ? `결혼식 · ${venue()}` : "결혼식" });
     for (const id of store.ids("event")) {
       items.push({ uid: id, date: store.get("event", id, "date"), kind: "event", id,
         title: store.get("event", id, "title"), time: store.get("event", id, "time") });
@@ -160,21 +183,26 @@
       items.push({ uid: id, date: store.get("vendor", id, "visit"), kind: "vendor", href: "#vendors",
         title: `${store.get("vendor", id, "type")} · ${store.get("vendor", id, "name")}` });
     }
+    for (const p of payments()) {
+      items.push({ uid: p.id, id: p.id, date: p.date, kind: "pay", href: "#budget", done: p.done, must: true,
+        title: p.kind === "정산" ? `정산 송금 ${won(p.amount)}` : `${p.label} ${p.kind} ${won(p.amount)} 내기` });
+    }
     for (const t of tasks()) {
       items.push({ uid: t.id, id: t.id, date: t.date, kind: "task", href: "#checklist",
         title: t.act, note: t.tip, done: t.done, must: t.must });
     }
-    const order = ["wedding", "event", "vendor", "task"];
+    const order = ["wedding", "event", "pay", "vendor", "task"];
     return items.filter((i) => isIso(i.date)).sort((x, y) => x.date.localeCompare(y.date) ||
       order.indexOf(x.kind) - order.indexOf(y.kind) || String(x.time || "").localeCompare(String(y.time || "")));
   }
 
-  const KIND = { wedding: "예식", event: "일정", vendor: "방문", task: "할 일" };
+  const KIND = { wedding: "예식", event: "일정", vendor: "방문", task: "할 일", pay: "결제" };
   let month = toIso(new Date()).slice(0, 7);
   let picked = toIso(new Date());
 
+  const canBeLate = (i) => i.kind === "task" || i.kind === "pay";
   // 권장일이 지난 할 일은 지난 날짜 대신 오늘에 담아야 알림을 받는다.
-  const forPhone = (i) => (i.kind === "task" && isLate(i)
+  const forPhone = (i) => (canBeLate(i) && isLate(i)
     ? { ...i, date: toIso(new Date()), title: `[서둘러요] ${i.title}` } : i);
 
   // 캘박 버튼: 구글 캘린더 링크와 휴대폰용 파일
@@ -182,8 +210,8 @@
     <a href="${esc(Ics.googleUrl(forPhone(i)))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(i.title)} 구글 캘린더에 추가">구글</a>
     <button type="button" data-ics="${esc(i.uid)}" aria-label="${esc(i.title)} 휴대폰 캘린더 파일 받기">캘박</button></span>`;
 
-  const agenda = (i) => `<li class="${i.done ? "done" : ""} ${isLate(i) && i.kind === "task" ? "late" : ""}">
-    ${i.kind === "task" ? `<input type="checkbox" data-k="task/${i.id}/done" aria-label="${esc(i.title)} 완료" ${i.done ? "checked" : ""}>` : ""}
+  const agenda = (i) => `<li class="${i.done ? "done" : ""} ${isLate(i) && canBeLate(i) ? "late" : ""}">
+    ${canBeLate(i) ? `<input type="checkbox" data-k="${i.kind}/${i.id}/done" aria-label="${esc(i.title)} 완료" ${i.done ? "checked" : ""}>` : ""}
     <span class="kind ${i.kind}">${i.kind === "task" ? "권장" : KIND[i.kind]}</span>
     <span class="what">${i.must ? '<b class="star">★</b> ' : ""}${i.href ? `<a href="${i.href}">${esc(i.title)}</a>` : esc(i.title)}${i.time ? ` <small>${esc(i.time)}</small>` : ""}</span>
     <small>${longDate(i.date)}${meta("date") ? ` · <b>${dLabelFor(i.date)}</b>` : ""}</small>${calbak(i)}</li>`;
@@ -199,7 +227,7 @@
   // 오늘 이후의 끝나지 않은 일정
   const ahead = () => calendarItems().filter((i) => !i.done && i.date >= toIso(new Date()));
   // 캘박할 것: 위 일정에 밀린 할 일을 더한다.
-  const toExport = () => [...calendarItems().filter((i) => i.kind === "task" && isLate(i)), ...ahead()].map(forPhone);
+  const toExport = () => [...calendarItems().filter((i) => canBeLate(i) && isLate(i)), ...ahead()].map(forPhone);
 
   // ---------- 화면 ----------
   // live 는 입력 중에도 다시 그려도 되는 요약 영역이다.
@@ -213,6 +241,7 @@
               <label>${esc(groom())} 이름 ${input("meta", "main", "groom", { placeholder: "신랑 이름" })}</label>
               <label>${esc(bride())} 이름 ${input("meta", "main", "bride", { placeholder: "신부 이름" })}</label>
               <label>예식일 ${input("meta", "main", "date", { kind: "date", label: "예식일" })}</label>
+              <label>예식 시간 ${input("meta", "main", "time", { kind: "time", label: "예식 시간" })}</label>
             </div>
             ${d ? "" : '<p class="hint">예식일을 넣으면 할 일마다 마감 날짜가 표시돼요.</p>'}
           </section>
@@ -233,13 +262,13 @@
         const agreed = qs.filter((q) => decisionState(q.id)[0] === "done").length;
         const talk = qs.filter((q) => decisionState(q.id)[0] === "talk").length;
         const next = list.filter((t) => !t.done).slice(0, 8);
-        const lateCount = list.filter(isLate).length;
+        const lateCount = list.filter(isLate).length + payments().filter(isLate).length;
         return {
           hero: `<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
-            <p class="dday">${n === null ? "D-000" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}</p>` : ""}`,
+            <p class="dday">${n === null ? "D-???" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}${meta("time") ? ` · ${esc(meta("time"))}` : ""}</p>` : ""}`,
           summary: `<a class="card stat" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
             <a class="card stat" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
-            <a class="card stat" href="#budget"><h3>예산</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>${b.target ? `목표 ${won(b.target)}` : "목표 금액을 정해 주세요"}</small></a>
+            <a class="card stat" href="#budget"><h3>비용</h3><b>${won(b.expected)}</b>${bar(b.target ? (b.expected / b.target) * 100 : 0)}<small>낸 돈 ${won(b.paid)}${b.target ? ` · 목표 ${won(b.target)}` : ""}</small></a>
             <a class="card stat" href="#guests"><h3>하객</h3><b>${g.total}명</b><small>${esc(groom())} ${g.groom} · ${esc(bride())} ${g.bride}</small></a>`,
           late: lateCount ? `<a class="warn" href="#calendar">권장일이 지난 일이 ${lateCount}개 있어요. 확인하기 →</a>`
             : meta("date") ? "" : "예식일을 넣으면 권장 날짜가 채워져요.",
@@ -268,7 +297,7 @@
             ${list.length > 2 ? `<i>+${list.length - 2}</i>` : ""}</button>`);
         }
         const selected = items.filter((i) => i.date === picked);
-        const late = items.filter((i) => i.kind === "task" && isLate(i)).sort((a, b) => b.must - a.must);
+        const late = items.filter((i) => canBeLate(i) && isLate(i)).sort((a, b) => b.must - a.must);
         const soon = ahead().slice(0, 5);
         const n = dday();
         return `<header class="page"><h1>캘린더</h1>
@@ -412,32 +441,73 @@
 
     budget: {
       render() {
-        return `<header class="page"><h1>예산</h1><p>단위는 만원이에요.</p></header>
+        const rows = budgetRows();
+        const items = [["", "항목 선택"], ...rows.map((r) => [r.id, r.name])];
+        const list = payments();
+        return `<header class="page"><h1>비용 · 정산</h1><p>단위는 만원이에요.</p></header>
           <section class="card">
             <label>우리의 목표 예산(만원)${input("meta", "main", "budget", { kind: "number", label: "목표 예산" })}</label>
             <div id="totals"></div>
           </section>
-          <section class="card scroll"><table>
-            <thead><tr><th>항목</th><th>예상</th><th>확정</th><th>낸 돈</th><th>부담</th><th></th></tr></thead>
-            <tbody>${budgetRows().map((r) => `<tr>
+          <section class="card"><h2>둘 사이 정산</h2>
+            <label>함께 쓰는 돈 중 ${esc(groom())} 부담 비율(%)${input("meta", "main", "groomShare", { kind: "number", placeholder: "50", label: "신랑 부담 비율" })}</label>
+            <div id="settle"></div>
+          </section>
+          <section class="card"><h2>결제 내역 · 낼 돈</h2>
+            <p class="hint">계약금·잔금을 날짜와 함께 넣으면 캘린더에 결제일이 표시돼요. 냈으면 체크하세요.</p>
+            <form class="add" data-add="pay">
+              <input name="label" required placeholder="어디에 (예: 드레스)" aria-label="결제 이름">
+              <input name="amount" type="number" min="0" step="any" required placeholder="만원" aria-label="금액">
+              <input name="date" type="date" aria-label="결제일">
+              ${pick('name="item"', "", items, "예산 항목")}
+              ${pick('name="kind"', "일시불", PAY_KINDS.filter((k) => k !== "정산").map((k) => [k, k]), "종류")}
+              ${pick('name="payer"', "joint", PAYERS(), "내는 사람")}
+              <button>추가</button>
+            </form>
+            ${list.length ? `<div class="scroll"><table>
+              <thead><tr><th>냄</th><th>이름</th><th>금액</th><th>날짜</th><th>종류</th><th>낸 사람</th><th>부담</th><th>항목</th><th></th></tr></thead>
+              <tbody>${list.map((p) => `<tr>
+                <td>${input("pay", p.id, "done", { kind: "check", label: `${p.label} 냈음` })}</td>
+                <td>${input("pay", p.id, "label", { label: "결제 이름" })}</td>
+                <td>${input("pay", p.id, "amount", { kind: "number", label: "금액" })}</td>
+                <td>${input("pay", p.id, "date", { kind: "date", label: "결제일" })}</td>
+                <td>${pick(`data-k="pay/${p.id}/kind"`, p.kind, PAY_KINDS.map((k) => [k, k]), "종류")}</td>
+                <td>${pick(`data-k="pay/${p.id}/payer"`, p.payer, PAYERS(), "낸 사람")}</td>
+                <td>${pick(`data-k="pay/${p.id}/split"`, p.split, SPLITS(), "부담")}</td>
+                <td>${pick(`data-k="pay/${p.id}/item"`, p.item, items, "예산 항목")}</td>
+                <td>${delButton("pay", p.id)}</td></tr>`).join("")}</tbody>
+            </table></div>` : '<p class="empty">아직 결제 내역이 없어요.</p>'}
+          </section>
+          <section class="card scroll"><h2>항목별 예산</h2><table>
+            <thead><tr><th>항목</th><th>예상</th><th>확정</th><th>낸 돈</th><th></th></tr></thead>
+            <tbody>${rows.map((r) => `<tr>
               <th>${esc(r.name)}</th>
               <td>${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상` })}</td>
               <td>${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정` })}</td>
-              <td>${input("budget", r.id, "paid", { kind: "number", label: `${r.name} 낸 돈` })}</td>
-              <td>${select("budget", r.id, "payer", ["함께", "신랑측", "신부측"], `${r.name} 부담`)}</td>
+              <td>${esc(won(paidFor(r.id)))}</td>
               <td>${delButton("budget", r.id)}</td></tr>`).join("")}</tbody>
           </table></section>
-          <form class="add" data-add="budget"><input name="name" required placeholder="새 항목" aria-label="새 예산 항목"><button>추가</button></form>`;
+          <form class="add" data-add="budget"><input name="name" required placeholder="새 예산 항목" aria-label="새 예산 항목"><button>추가</button></form>`;
       },
       live() {
         const t = budgetTotals();
         const over = t.target && t.expected > t.target;
+        const s = Settle.settle(payments(), groomPercent());
+        const [from, to] = s.net > 0 ? [bride(), groom()] : [groom(), bride()];
         return { totals: `<div class="figures">
-            <div><small>예상 지출</small><b>${won(t.expected)}</b></div>
+            <div><small>총 예상 비용</small><b>${won(t.expected)}</b></div>
             <div><small>낸 돈</small><b>${won(t.paid)}</b></div>
-            <div><small>남은 지출</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
+            <div><small>앞으로 낼 돈</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
           </div>${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
-            ? `목표를 ${won(t.expected - t.target)} 넘었어요.` : `목표까지 ${won(t.target - t.expected)} 여유가 있어요.`}</p>` : ""}` };
+            ? `목표를 ${won(t.expected - t.target)} 넘었어요.` : `목표까지 ${won(t.target - t.expected)} 여유가 있어요.`}</p>` : ""}`,
+          settle: `<div class="figures">
+            <div><small>${esc(groom())} 낸 돈</small><b>${won(s.groomPaid)}</b></div>
+            <div><small>${esc(bride())} 낸 돈</small><b>${won(s.bridePaid)}</b></div>
+            <div><small>공동 통장·부모님</small><b>${won(s.otherPaid)}</b></div>
+          </div>${s.net
+            ? `<p class="due-pay">${esc(from)} → ${esc(to)} <b>${won(Math.abs(s.net))}</b></p>
+               <button type="button" data-settle="${s.net}">보냈어요 · 정산 완료로 기록</button>`
+            : '<p class="hint">지금은 서로 주고받을 돈이 없어요.</p>'}` };
       },
     },
 
@@ -650,6 +720,11 @@
     const id = newId();
     if (type === "task") values.before = PHASE_DAYS[values.phase];
     if (["task", "budget", "decision"].includes(type)) values.custom = true;
+    if (type === "pay") {
+      // 낸 사람이 정해졌고 날짜가 지났거나 오늘이면 이미 낸 것으로 본다.
+      values.done = values.date !== "" && values.date <= toIso(new Date());
+      values.split = "both";
+    }
     for (const [field, value] of Object.entries(values)) store.set(type, id, field, value);
     if (type === "event") {
       picked = values.date;
@@ -671,6 +746,12 @@
         return;
       }
       store.remove(...el.dataset.del.split("/"));
+      render();
+    } else if (el.dataset.settle) {
+      const net = Number(el.dataset.settle);
+      const record = { label: "정산 송금", amount: Math.abs(net), kind: "정산", payer: net > 0 ? "bride" : "groom", date: toIso(new Date()), done: true };
+      const id = newId();
+      for (const [field, value] of Object.entries(record)) store.set("pay", id, field, value);
       render();
     } else if (el.dataset.ics) {
       const all = el.dataset.ics === "all";

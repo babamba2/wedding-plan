@@ -125,6 +125,9 @@ td input[type="text"] { width: 120px; }
 .vendor:is(em, .kind) { background: #e6f1e9; color: var(--ok); }
 .task:is(em, .kind) { background: #f4efe4; color: #76602a; }
 em.done, .agenda li.done .what { text-decoration: line-through; opacity: .55; }
+.pay:is(em, .kind) { background: #fbe3e3; color: #a12d2d; }
+.due-pay { font-size: 1.1rem; }
+.due-pay b { color: var(--accent); font-size: 1.3rem; }
 .alert { border-color: var(--warn); background: #fff6f1; }
 .star { color: var(--warn); }
 .calbak { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; font-size: .75rem; }
