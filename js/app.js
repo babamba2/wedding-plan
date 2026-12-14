@@ -350,14 +350,31 @@
     <circle class="dot" cx="37" cy="65" r="3.5"/><circle class="dot" cx="63" cy="65" r="3.5"/>
     <path class="pen" d="M45 73q2.5 4 5 0q2.5 4 5 0"/>
     <ellipse class="blush" cx="27" cy="75" rx="6" ry="3.5"/><ellipse class="blush" cx="73" cy="75" rx="6" ry="3.5"/>${extra}</svg>`;
-  const SKY = `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
+  const sky = () => `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
     <ellipse cx="330" cy="165" rx="290" ry="75"/><circle cx="170" cy="135" r="75"/><circle cx="285" cy="100" r="95"/>
     <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`
-    + bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
+    + (sticker ? ["g", "b"].map((c) => `<img class="buddy bun ${c}" src="${esc(sticker)}" alt="">`).join("") : bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
       `<path class="fur" d="M36 45C20 42 16 10 27 8s18 20 19 36z"/><path class="fur" d="M57 44c-1-20 8-32 18-31s14 14 8 25c-4 6-10 3-9-3 1-5-2-8-6-4-3 3-4 8-3 14z"/>`)
     + bunny("b", `<circle class="bloom" cx="29" cy="49" r="7"/><circle class="bloom" cx="39" cy="43" r="5"/>`,
-      `<path class="veil" d="M50 36C18 38 8 74 10 100h80C92 74 82 38 50 36z"/><path class="fur" d="M38 45C26 30 26 7 36 6s14 22 12 38z"/><path class="fur" d="M53 44c-2-18 4-37 14-37s9 24-4 39z"/>`);
+      `<path class="veil" d="M50 36C18 38 8 74 10 100h80C92 74 82 38 50 36z"/><path class="fur" d="M38 45C26 30 26 7 36 6s14 22 12 38z"/><path class="fur" d="M53 44c-2-18 4-37 14-37s9 24-4 39z"/>`));
   let infoOpen = false;
+
+  // 노랑 토끼 테마의 스티커 그림. 공개 저장소에 두지 않고, 비공개 데이터 저장소에 있으면 가져다 쓴다.
+  const STICKER_KEY = "wedding-plan:sticker";
+  let sticker = localStorage.getItem(STICKER_KEY) || "";
+  async function loadSticker() {
+    if (!local.token || !local.repo) return;
+    try {
+      const res = await fetch(`https://api.github.com/repos/${local.repo}/contents/stickers/usagi.png`,
+        { headers: { Authorization: `Bearer ${local.token}`, Accept: "application/vnd.github+json" }, cache: "no-store" });
+      if (res.status !== 200) return;
+      const url = `data:image/png;base64,${(await res.json()).content.replace(/\s/g, "")}`;
+      if (url === sticker) return;
+      sticker = url;
+      localStorage.setItem(STICKER_KEY, url);
+      render();
+    } catch { /* 못 가져오면 직접 그린 토끼를 그대로 쓴다. */ }
+  }
 
   const THEMES = [
     ["pastel", "파스텔", "#d9e4ff", "#ffe2f5", "#1b1b1b"],
@@ -423,7 +440,7 @@
         return {
           week,
           sign: `<b>${esc(groom())} ♥ ${esc(bride())}</b><span>${meta("date") ? esc(`${longDate(meta("date"))} ${meta("time")} ${venue()}`) : "우리 결혼 플랜"}</span>`,
-          hero: `<div class="sky">${SKY}<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
+          hero: `<div class="sky">${sky()}<p class="names">${esc(groom())} <i>&amp;</i> ${esc(bride())}</p>
             <p class="dday">${n === null ? "D-???" : dLabel(n)}</p>${n === 0 ? "<p>오늘은 결혼식!</p>" : ""}${venue() ? `<p class="venue">${esc(venue())}${meta("time") ? ` · ${esc(meta("time"))}` : ""}</p>` : ""}</div>`,
           summary: `<a class="card stat t-check" href="#checklist"><h3>체크리스트</h3><b>${pct}%</b>${bar(pct)}<small>${done} / ${list.length} 완료</small></a>
             <a class="card stat t-decide" href="#decide"><h3>함께 정하기</h3><b>${agreed} / ${qs.length}</b>${bar(qs.length ? (agreed / qs.length) * 100 : 0)}<small>이야기할 것 ${talk}개</small></a>
@@ -1168,6 +1185,7 @@
     if (form.matches("[data-connect]")) {
       local.repo = values.repo.trim();
       local.token = values.token.trim() || local.token;
+      setTimeout(loadSticker);
       saveLocal();
       document.activeElement.blur();
       render();
@@ -1264,6 +1282,8 @@
       render();
     } else if (el.matches("[data-disconnect]")) {
       delete local.token;
+      sticker = "";
+      localStorage.removeItem(STICKER_KEY);
       saveLocal();
       badge("이 기기에만 저장");
       render();
@@ -1289,4 +1309,5 @@
   applyTheme();
   navigate();
   sync();
+  loadSticker();
 })();

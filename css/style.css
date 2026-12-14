@@ -42,6 +42,7 @@
 .buddy.bun { width: clamp(54px, 15vw, 112px); }
 .buddy.bun.g { top: 0; }
 .buddy.bun.b { bottom: -2px; }
+img.buddy { height: auto; }
 .bun .fur { fill: #fff; stroke: #33261a; stroke-width: 3; stroke-linejoin: round; }
 .bun .pen { fill: none; stroke: #33261a; stroke-width: 3; stroke-linecap: round; }
 .bun .dot { fill: #33261a; }
