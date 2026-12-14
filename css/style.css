@@ -392,7 +392,7 @@ body.locked :is(header.top, nav, main) { display: none; }
 :root[data-theme="bunny"] .grid .stat.t-trip { background: #efe9ff; }
 :root[data-theme="bunny"] .hero { background: #ffe7a6; border: 2px solid var(--ink); border-radius: 26px; box-shadow: 0 4px 0 var(--ink); margin-bottom: 18px; overflow: hidden; }
 :root[data-theme="bunny"] .sky { padding: 22px 0 calc(clamp(92px, 26vw, 136px) + 40px); }
-:root[data-theme="bunny"] .sky > :not(.buddy) { position: relative; z-index: 2; }
+:root[data-theme="bunny"] .sky > :not(.buddy, .scene) { position: relative; z-index: 2; }
 :root[data-theme="bunny"] .cloud { display: none; }
 :root[data-theme="bunny"] .dday { font-size: clamp(4.6rem, 23vw, 9rem); }
 :root[data-theme="bunny"] .hero .buddy.bun { top: auto; bottom: 14px; width: clamp(92px, 26vw, 136px); }
@@ -428,3 +428,16 @@ header.page:has(.corner) { padding-right: 96px; min-height: 88px; }
   .next li { flex-direction: column; align-items: flex-start; gap: 2px; }
   .next small { white-space: normal; }
 }
+
+/* 우사기 테마 홈: 그린 예식장 마당 + 신랑·신부 */
+.scene { display: none; }
+:root[data-theme="bunny"] .hero:has(.scene) { background: linear-gradient(#bfe0f7, #eef7fd 70%); }
+:root[data-theme="bunny"] .scene { display: block; position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; }
+:root[data-theme="bunny"] .scene .sc-line * { stroke: #4a2e21; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; }
+:root[data-theme="bunny"] .hero:has(.scene) .sky { padding-bottom: calc(clamp(120px, 34vw, 190px) + 10px); }
+:root[data-theme="bunny"] .hero:has(.scene) .dday { text-shadow: 0 3px 0 #fff, 0 -2px 0 #fff, 3px 0 0 #fff, -3px 0 0 #fff; }
+:root[data-theme="bunny"] .hero:has(.scene) .names { display: inline-block; padding: 2px 14px; border-radius: 99px; background: rgba(255, 255, 255, .85); }
+:root[data-theme="bunny"] .hero:has(.scene) .buddy.bun { z-index: 1; bottom: 4px; width: clamp(120px, 34vw, 190px); }
+:root[data-theme="bunny"] .hero:has(.scene) .buddy.bun.g { left: calc(50% - clamp(118px, 33vw, 186px)); transform: rotate(-3deg); }
+:root[data-theme="bunny"] .hero:has(.scene) .buddy.bun.b { right: calc(50% - clamp(118px, 33vw, 186px)); transform: rotate(3deg); }
+:root[data-theme="bunny"] .hero img.buddy.cut { object-fit: contain; border-width: 4px; border-radius: 46%; }

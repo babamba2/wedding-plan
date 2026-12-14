@@ -350,10 +350,44 @@
     <circle class="dot" cx="37" cy="65" r="3.5"/><circle class="dot" cx="63" cy="65" r="3.5"/>
     <path class="pen" d="M45 73q2.5 4 5 0q2.5 4 5 0"/>
     <ellipse class="blush" cx="27" cy="75" rx="6" ry="3.5"/><ellipse class="blush" cx="73" cy="75" rx="6" ry="3.5"/>${extra}</svg>`;
-  const sky = () => `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
+  // 우사기 테마 홈: 직접 그린 예식장 마당 위에 신랑·신부 그림을 세운다.
+  // 그림 파일 이름이 groom- 으로 시작하면 신랑, bride- 로 시작하면 신부 자리에 쓴다.
+  const SCENE = `<svg class="scene" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <defs><linearGradient id="sc-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe0f7"/><stop offset="1" stop-color="#eef7fd"/></linearGradient></defs>
+    <rect width="400" height="300" fill="url(#sc-sky)"/>
+    <g fill="#fff" opacity=".95"><ellipse cx="62" cy="52" rx="34" ry="12"/><ellipse cx="80" cy="44" rx="20" ry="13"/>
+      <ellipse cx="338" cy="66" rx="36" ry="12"/><ellipse cx="322" cy="58" rx="20" ry="13"/></g>
+    <g class="sc-line">
+      <path fill="#f4ecdf" d="M128 300V170l72-46 72 46v130z"/>
+      <path fill="#7d93b8" d="M120 176l80-58 80 58-8 6-72-52-72 52z"/>
+      <path fill="#f4ecdf" d="M186 124V86h28v38z"/><path fill="#7d93b8" d="M180 90l20-26 20 26z"/>
+      <path fill="none" d="M200 64V48M193 54c0-6 7-8 7-2 0-6 7-4 7 2s-7 9-7 9-7-3-7-9z"/>
+      <path fill="#ffd6e2" d="M193 100a7 7 0 0 1 14 0v14h-14z"/>
+      <circle cx="200" cy="160" r="14" fill="#cfe3ff"/><path fill="none" d="M200 146v28M186 160h28"/>
+      <path fill="#a97a55" d="M176 300v-54a24 24 0 0 1 48 0v54z"/><path fill="none" d="M200 224v76"/>
+      <path fill="#cfe3ff" d="M146 230v-22a9 9 0 0 1 18 0v22zM236 230v-22a9 9 0 0 1 18 0v22z"/>
+    </g>
+    <g fill="#ffc9d8"><circle cx="30" cy="196" r="34"/><circle cx="70" cy="180" r="30"/><circle cx="96" cy="212" r="26"/>
+      <circle cx="372" cy="192" r="34"/><circle cx="330" cy="178" r="28"/><circle cx="306" cy="212" r="26"/></g>
+    <path fill="#e8d8c2" d="M150 300l26-54h48l26 54z"/>
+    <g class="sc-line"><g fill="#9fcf86"><ellipse cx="40" cy="282" rx="64" ry="34"/><ellipse cx="362" cy="282" rx="64" ry="34"/></g>
+      <g fill="#ffb3c7"><circle cx="20" cy="266" r="11"/><circle cx="58" cy="258" r="10"/><circle cx="86" cy="284" r="10"/><circle cx="344" cy="262" r="10"/><circle cx="380" cy="270" r="11"/><circle cx="318" cy="286" r="10"/></g>
+      <g fill="#fff"><circle cx="38" cy="292" r="9"/><circle cx="364" cy="292" r="9"/></g></g>
+    <g fill="#ffb3c7" opacity=".9"><ellipse cx="118" cy="92" rx="5" ry="3" transform="rotate(30 118 92)"/><ellipse cx="292" cy="112" rx="5" ry="3" transform="rotate(-20 292 112)"/>
+      <ellipse cx="250" cy="40" rx="4" ry="2.5" transform="rotate(40 250 40)"/><ellipse cx="150" cy="30" rx="4" ry="2.5"/><ellipse cx="350" cy="140" rx="5" ry="3" transform="rotate(15 350 140)"/></g>
+  </svg>`;
+  const role = (prefix) => stickers.find((s) => String(s.name || "").toLowerCase().startsWith(prefix));
+  function couple() {
+    const pick = (prefix, i, cls) => {
+      const s = role(prefix);
+      return `<img class="buddy bun ${cls} ${s ? "cut" : ""}" src="${s ? esc(s.url) : art(i)}" alt="">`;
+    };
+    return pick("groom-", 0, "g") + pick("bride-", 1, "b");
+  }
+  const sky = () => (currentTheme() === "bunny" && stickers.length ? SCENE : "") + `<svg class="cloud" viewBox="0 0 660 250" aria-hidden="true">
     <ellipse cx="330" cy="165" rx="290" ry="75"/><circle cx="170" cy="135" r="75"/><circle cx="285" cy="100" r="95"/>
     <circle cx="410" cy="110" r="88"/><circle cx="505" cy="150" r="66"/></svg>${buddy("g")}${buddy("b")}`
-    + (stickers.length ? ["g", "b"].map((c, i) => `<img class="buddy bun ${c}" src="${art(i)}" alt="">`).join("") : bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
+    + (stickers.length ? couple() : bunny("g", `<path class="bow" d="M50 90l-15-7v16zM50 90l15-7v16z"/><circle class="bow" cx="50" cy="91" r="4"/>`,
       `<path class="fur" d="M36 45C20 42 16 10 27 8s18 20 19 36z"/><path class="fur" d="M57 44c-1-20 8-32 18-31s14 14 8 25c-4 6-10 3-9-3 1-5-2-8-6-4-3 3-4 8-3 14z"/>`)
     + bunny("b", `<circle class="bloom" cx="29" cy="49" r="7"/><circle class="bloom" cx="39" cy="43" r="5"/>`,
       `<path class="veil" d="M50 36C18 38 8 74 10 100h80C92 74 82 38 50 36z"/><path class="fur" d="M38 45C26 30 26 7 36 6s14 22 12 38z"/><path class="fur" d="M53 44c-2-18 4-37 14-37s9 24-4 39z"/>`));
@@ -363,7 +397,8 @@
   const STICKERS_KEY = "wedding-plan:stickers";
   const readStickers = () => { const list = readJson(STICKERS_KEY); return Array.isArray(list) ? list : []; };
   let stickers = readStickers();
-  const art = (i) => esc(stickers[i % stickers.length].url);
+  const decor = () => stickers.filter((s) => !/^(groom|bride)-/i.test(s.name || "")).concat(stickers).slice(0, Math.max(1, stickers.filter((s) => !/^(groom|bride)-/i.test(s.name || "")).length));
+  const art = (i) => { const list = decor(); return esc(list[i % list.length].url); };
   async function loadStickers() {
     if (!local.token || !local.repo) return;
     const get = async (path) => {
@@ -377,10 +412,10 @@
       const list = [];
       for (const f of files) {
         const had = stickers.find((x) => x.sha === f.sha);
-        if (had) { list.push(had); continue; }
+        if (had) { list.push({ ...had, name: f.name }); continue; }
         const ext = f.name.split(".").pop().toLowerCase().replace("jpg", "jpeg");
         const body = await get(`stickers/${encodeURIComponent(f.name)}`);
-        list.push({ sha: f.sha, url: `data:image/${ext};base64,${body.content.replace(/\s/g, "")}` });
+        list.push({ sha: f.sha, name: f.name, url: `data:image/${ext};base64,${body.content.replace(/\s/g, "")}` });
       }
       if (list.map((x) => x.sha).join() === stickers.map((x) => x.sha).join()) return;
       stickers = list;
