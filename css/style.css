@@ -369,43 +369,6 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
   main.enter > * { animation: none; }
 }
 
-/* ---------- 우사기 테마: 모눈 노트, 남색 글자, 얇은 테두리의 흰 카드, 색 동그라미 ---------- */
-:root[data-theme="bunny"] { --paper: #fffef9; --ink: #26324a; --sub: #5d6a82; --line: #d8e1ed; --soft: #f1f5fb; --action: #26324a;
-  --navbg: rgba(255, 254, 249, .88); --blue: #3b5b92; --red: #d9342b; --r-tile: 14px; }
-:root[data-theme="bunny"] body { background: var(--paper) linear-gradient(#e4ecf6 1px, transparent 1px) 0 0 / 22px 22px;
-  background-image: linear-gradient(#e4ecf6 1px, transparent 1px), linear-gradient(90deg, #e4ecf6 1px, transparent 1px); }
-:root[data-theme="bunny"] :is(.card, .grid .stat, .strip, .hero) { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
-:root[data-theme="bunny"] .hero { margin-bottom: 12px; padding-bottom: 14px; }
-:root[data-theme="bunny"] .strip { padding: 6px; }
-:root[data-theme="bunny"] .strip button { border-radius: 10px; }
-:root[data-theme="bunny"] .cloud { display: none; }
-:root[data-theme="bunny"] :is(button, .file, .day, input, select, textarea) { border-radius: 10px; }
-:root[data-theme="bunny"] input[type="checkbox"] { border-radius: 50%; }
-:root[data-theme="bunny"] input[type="checkbox"]:checked { background: var(--red); border-color: var(--red); }
-:root[data-theme="bunny"] :is(.urgent, .alert) { color: var(--ink); border-color: var(--line); }
-:root[data-theme="bunny"] :is(.urgent, .alert) h2 { color: var(--red); }
-:root[data-theme="bunny"] :is(.next li, .alert .agenda) { background: var(--soft); border-radius: 10px; }
-:root[data-theme="bunny"] .grid .stat { color: var(--ink); }
-:root[data-theme="bunny"] .stat h3::before { content: ""; display: block; width: 30px; height: 30px; margin-bottom: 8px; border-radius: 50%; background: #f7cd5d; }
-:root[data-theme="bunny"] .stat.t-check h3::before { background: #8fb8de; }
-:root[data-theme="bunny"] .stat.t-decide h3::before { background: #f2a7b5; }
-:root[data-theme="bunny"] .stat.t-guest h3::before { background: #b5d89a; }
-:root[data-theme="bunny"] .stat.t-trip h3::before { background: #adb4e8; }
-:root[data-theme="bunny"] .bar span { background: #f7cd5d; }
-:root[data-theme="bunny"] .buddy.bun.g { left: max(2px, calc(50% - 370px)); }
-:root[data-theme="bunny"] .buddy.bun.b { right: max(2px, calc(50% - 370px)); }
-:root[data-theme="bunny"] :is(h1, h2, .brand, .dday, .stat b, .sign b, .big) { font-family: Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-weight: 400; letter-spacing: -.01em; }
-.usagi { pointer-events: none; user-select: none; height: auto; }
-header.page { position: relative; }
-header.page:has(.corner) { padding-right: 90px; min-height: 80px; }
-.usagi.corner { position: absolute; right: 0; top: 0; width: 80px; max-height: 92px; object-fit: contain; }
-:is(.urgent, .alert):has(.peek) { position: relative; }
-:is(.urgent, .alert):has(.peek) h2 { padding-right: 60px; }
-.usagi.peek { position: absolute; right: 12px; top: 8px; width: 50px; max-height: 56px; object-fit: contain; }
-.parade { display: flex; justify-content: center; align-items: flex-end; gap: 6px; margin-top: 22px; }
-.parade img { flex: 1 1 0; min-width: 0; max-width: 100px; max-height: 110px; object-fit: contain; }
-.usagi.flip { transform: scaleX(-1); }
-
 /* ---------- 로그인 ---------- */
 body.locked :is(header.top, nav, main) { display: none; }
 .login { max-width: 360px; margin: 12vh auto 0; }
@@ -413,3 +376,45 @@ body.locked :is(header.top, nav, main) { display: none; }
 .login form[hidden] { display: none; }
 .login form { display: flex; flex-direction: column; gap: 12px; }
 .login .warn:empty { display: none; }
+
+/* ---------- 우사기 테마: 크림색 점무늬 종이, 진한 갈색 테두리, 눌리는 카드, 스티커처럼 붙인 그림 ---------- */
+:root[data-theme="bunny"] { --paper: #fffaf0; --ink: #4a2e21; --sub: #7a5f4f; --line: #e9d8bf; --soft: #fbf0dc; --action: #4a2e21; --on-action: #fffaf0;
+  --navbg: rgba(255, 250, 240, .92); --blue: #8a4b2c; --red: #c4412c; --r-tile: 22px; }
+:root[data-theme="bunny"] body { background: var(--paper) radial-gradient(#f0dfc0 1.4px, transparent 1.6px) 0 0 / 20px 20px; }
+:root[data-theme="bunny"] :is(.card, .grid .stat, .strip) { background: #fff; color: var(--ink); border: 2px solid var(--ink); box-shadow: 0 4px 0 var(--ink); margin-bottom: 18px; }
+:root[data-theme="bunny"] .grid .card { margin: 0; }
+:root[data-theme="bunny"] .strip { padding: 6px; border-radius: 22px; }
+:root[data-theme="bunny"] a.stat:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+:root[data-theme="bunny"] .grid .stat.t-check { background: #e8f1ff; }
+:root[data-theme="bunny"] .grid .stat.t-decide { background: #ffeae6; }
+:root[data-theme="bunny"] .grid .stat.t-cost { background: #fff0c2; }
+:root[data-theme="bunny"] .grid .stat.t-guest { background: #e9f5df; }
+:root[data-theme="bunny"] .grid .stat.t-trip { background: #efe9ff; }
+:root[data-theme="bunny"] .hero { background: #ffe7a6; border: 2px solid var(--ink); border-radius: 26px; box-shadow: 0 4px 0 var(--ink); margin-bottom: 18px; overflow: hidden; }
+:root[data-theme="bunny"] .sky { padding: 22px 0 128px; }
+:root[data-theme="bunny"] .cloud { display: none; }
+:root[data-theme="bunny"] .dday { font-size: clamp(4.6rem, 23vw, 9rem); }
+:root[data-theme="bunny"] .hero .buddy.bun { top: auto; bottom: 14px; width: clamp(92px, 26vw, 136px); }
+:root[data-theme="bunny"] .hero .buddy.bun.g { left: calc(50% - clamp(104px, 29vw, 156px)); transform: rotate(-6deg); }
+:root[data-theme="bunny"] .hero .buddy.bun.b { right: calc(50% - clamp(104px, 29vw, 156px)); transform: rotate(6deg); }
+:root[data-theme="bunny"] :is(.hero img.buddy, img.usagi) { aspect-ratio: 1; object-fit: cover; background: #fff; border: 3px solid #fff; border-radius: 18px;
+  box-shadow: 0 0 0 2px var(--ink), 0 4px 0 2px var(--ink); }
+:root[data-theme="bunny"] .urgent { background: #fff; }
+:root[data-theme="bunny"] :is(.next li, .alert .agenda) { background: var(--soft); }
+:root[data-theme="bunny"] :is(.urgent, .alert) { color: var(--ink); border-color: var(--ink); }
+:root[data-theme="bunny"] :is(.urgent, .alert) h2 { color: var(--red); }
+:root[data-theme="bunny"] input[type="checkbox"]:checked { background: var(--red); border-color: var(--red); }
+:root[data-theme="bunny"] .bar { height: 12px; background: #fff; border: 2px solid var(--ink); }
+:root[data-theme="bunny"] .bar span { background: #ffc94d; }
+:root[data-theme="bunny"] :is(h1, h2, .brand, .dday, .stat b, .sign b, .big) { font-family: Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; font-weight: 400; letter-spacing: -.01em; }
+.usagi { pointer-events: none; user-select: none; height: auto; }
+header.page { position: relative; }
+header.page:has(.corner) { padding-right: 96px; min-height: 88px; }
+.usagi.corner { position: absolute; right: 2px; top: 0; width: 76px; transform: rotate(5deg); }
+:is(.urgent, .alert):has(.peek) { position: relative; }
+:is(.urgent, .alert):has(.peek) h2 { padding-right: 66px; }
+.usagi.peek { position: absolute; right: 16px; top: -20px; width: 58px; transform: rotate(-6deg); }
+.parade { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 26px; flex-wrap: wrap; }
+.parade img { width: 72px; }
+.parade img:nth-child(odd) { transform: rotate(-5deg); }
+.parade img:nth-child(even) { transform: rotate(5deg) translateY(6px); }
