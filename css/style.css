@@ -234,6 +234,22 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 .event:is(div) { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .event input[type="text"] { flex: 1 1 160px; }
 
+/* ---------- 비용 항목 ---------- */
+.cost { display: grid; grid-template-columns: 1fr 1fr auto; gap: 4px 10px; align-items: end; padding: 14px 0; border-top: 2px dotted var(--line); }
+.cost .name { grid-column: 1 / -1; line-height: 1.4; }
+.cost .name small { display: block; }
+.cost label { margin: 0; }
+.cost .skip { display: flex; align-items: center; gap: 6px; min-height: 42px; grid-column: 3; white-space: nowrap; }
+.cost.off .name { opacity: .45; text-decoration: line-through; }
+
+/* ---------- 모청 ---------- */
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.thumbs figure { margin: 0; text-align: center; }
+.thumbs img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; }
+.preview { padding: 22px 8px 8px; }
+.preview h2 { padding: 0 12px; }
+#invitePreview { max-width: 390px; margin: 0 auto; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; }
+
 /* ---------- 비용 · 당일 ---------- */
 .due-pay { margin: 14px 0 10px; font-size: 1.1rem; font-weight: 800; }
 .due-pay b { font-size: 1.7rem; font-weight: 900; margin-left: 6px; }
@@ -242,8 +258,9 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 .role input { width: 100%; min-width: 0; }
 .role ~ button { margin-top: 14px; }
 .inapp { margin: 8px 16px; padding: 10px 16px; border-radius: 18px; background: var(--butter); font-size: .85rem; text-align: center; }
-.file { display: inline-block; color: #fff; margin: 0; border-radius: 20px; padding: 10px 18px; }
-.file input { display: block; max-width: 220px; color: #fff; background: transparent; border: 0; padding: 6px 0 0; }
+.file { display: inline-flex; align-items: center; min-height: 42px; color: #fff; margin: 0; padding: 8px 20px; }
+.file input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 @media (max-width: 760px) {
   .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }

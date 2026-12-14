@@ -3,7 +3,7 @@
 
   const DATA_KEY = "wedding-plan:data";
   const LOCAL_KEY = "wedding-plan:local"; // 이 기기에만 남는 설정 (토큰 포함)
-  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES, ROLES, TIMELINE, TRIP_TASKS, PACK } = window.Content;
+  const { TASKS, PHASE_DAYS, QUESTIONS, BUDGET, VENDOR_TYPES, GUIDES, ROLES, TIMELINE, TRIP_TASKS, PACK, HIDDEN } = window.Content;
 
   const main = document.getElementById("main");
   const syncBadge = document.getElementById("sync");
@@ -100,7 +100,7 @@
   }
 
   function budgetRows() {
-    const builtIn = BUDGET.filter((b) => !store.get("budget", b.id, "_del", false));
+    const builtIn = [...BUDGET, ...HIDDEN].filter((b) => !store.get("budget", b.id, "_del", false));
     const custom = store.ids("budget").filter((id) => store.get("budget", id, "custom", false))
       .map((id) => ({ id, custom: true, name: store.get("budget", id, "name") }));
     return [...builtIn, ...custom];
@@ -136,14 +136,25 @@
   // 신혼여행 확정 금액을 직접 적지 않았으면 예약 완료한 금액의 합을 쓴다.
   const actualOf = (id) => num(store.get("budget", id, "actual")) || (id === "b-trip" ? tripBooked() : 0);
 
+  const skipped = (id) => store.get("budget", id, "skip", false) === true;
+  // 확정 → 내가 적은 예상 → 공개 조사 평균 순으로 쓴다.
+  function costOf(row) {
+    if (skipped(row.id)) return { value: 0, from: "skip" };
+    const actual = actualOf(row.id);
+    if (actual) return { value: actual, from: "actual" };
+    const estimate = num(store.get("budget", row.id, "estimate"));
+    if (estimate) return { value: estimate, from: "estimate" };
+    return row.typical ? { value: row.typical, from: "typical" } : { value: 0, from: "none" };
+  }
+
   function budgetTotals() {
-    const t = { estimate: 0, actual: 0, paid: 0, expected: 0 };
+    const t = { actual: 0, estimate: 0, typical: 0, unknown: 0, paid: 0, expected: 0 };
     for (const r of budgetRows()) {
-      const e = num(store.get("budget", r.id, "estimate"));
-      const a = actualOf(r.id);
-      t.estimate += e;
-      t.actual += a;
-      t.expected += a || e; // 확정 금액이 있으면 그것, 없으면 예상
+      const { value, from } = costOf(r);
+      if (from === "none") { if (r.hidden) t.unknown += 1; continue; }
+      if (from === "skip") continue;
+      t[from] += value;
+      t.expected += value;
     }
     t.paid = payments().filter((p) => p.done && p.kind !== "정산").reduce((sum, p) => sum + p.amount, 0);
     t.target = num(meta("budget"));
@@ -282,6 +293,51 @@
     ...PACK.filter((p) => !store.get("pack", p.id, "_del", false)),
     ...store.ids("pack").filter((id) => store.get("pack", id, "custom", false)).map((id) => ({ id, name: store.get("pack", id, "name") })),
   ];
+
+  // ---------- 모바일 청첩장 ----------
+  // 사진은 용량이 커서 동기화하지 않고 이 기기에만 둔다.
+  const PHOTO_KEY = "wedding-plan:photos";
+  const photos = () => { const p = readJson(PHOTO_KEY); return Array.isArray(p) ? p : []; };
+  const savePhotos = (list) => {
+    try { localStorage.setItem(PHOTO_KEY, JSON.stringify(list)); return true; } catch { return false; }
+  };
+  const INVITE_FIELDS = ["theme", "greeting", "groomFather", "groomMother", "brideFather", "brideMother", "hall",
+    "address", "transit", "parking", "rsvp", "phoneGroom", "phoneBride", "accountsGroom", "accountsBride"];
+  const inviteData = () => ({
+    groom: meta("groom"), bride: meta("bride"), date: meta("date"), time: meta("time"),
+    venueName: store.get("invite", "main", "venueName") || venue(),
+    ...Object.fromEntries(INVITE_FIELDS.map((f) => [f, store.get("invite", "main", f)])),
+  });
+  document.head.append(Object.assign(document.createElement("style"), { textContent: Invite.CSS }));
+
+  // 긴 변 1080px JPEG 로 줄인다.
+  const shrink = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const scale = Math.min(1, 1080 / Math.max(img.width, img.height));
+        const canvas = Object.assign(document.createElement("canvas"), { width: img.width * scale, height: img.height * scale });
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  async function addPhotos(files) {
+    const list = photos();
+    for (const file of files) {
+      try {
+        list.push(await shrink(file));
+        if (!savePhotos(list)) { list.pop(); alert("저장 공간이 부족해요. 사진 수를 줄여 주세요."); break; }
+      } catch { alert("읽을 수 없는 사진이 있어요. JPG 나 PNG 로 올려 주세요."); }
+    }
+    render();
+  }
 
   // 홈 D-day 뒤의 구름과 두 사람 스티커
   const buddy = (cls) => `<svg class="buddy ${cls}" viewBox="0 0 100 100" aria-hidden="true">
@@ -608,6 +664,42 @@
       },
     },
 
+    invite: {
+      render() {
+        const field = (name, label, placeholder = "", kind = "text") =>
+          `<label>${label}${input("invite", "main", name, { kind, placeholder, label })}</label>`;
+        const theme = store.get("invite", "main", "theme", "candy");
+        return `<header class="page"><h1>모바일 청첩장</h1><p>채우면 아래 미리보기가 바로 바뀌어요.</p></header>
+          <section class="card"><h2>디자인</h2>
+            <label>분위기${pick('data-k="invite/main/theme"', theme, Invite.THEMES, "분위기")}</label>
+            <label class="file">사진 올리기<input type="file" accept="image/*" multiple data-photos></label>
+            <p class="hint">첫 사진이 대표 사진이에요. 사진은 이 기기에만 저장되고 동기화되지 않아요.</p>
+            <div class="thumbs">${photos().map((p, i) => `<figure><img src="${p}" alt="${i + 1}번 사진">
+              <button type="button" class="del" data-photo-del="${i}">빼기</button></figure>`).join("")}</div>
+          </section>
+          <section class="card"><h2>내용</h2>
+            ${field("greeting", "초대 글", Invite.GREETING, "area")}
+            <div class="row">${field("groomFather", "신랑 아버지")}${field("groomMother", "신랑 어머니")}</div>
+            <div class="row">${field("brideFather", "신부 아버지")}${field("brideMother", "신부 어머니")}</div>
+            <div class="row">${field("venueName", "예식장", venue())}${field("hall", "홀")}</div>
+            ${field("address", "주소")}
+            ${field("transit", "교통 안내", "지하철·버스·셔틀", "area")}
+            ${field("parking", "주차 안내")}
+            <div class="row">${field("phoneGroom", "신랑 연락처", "", "tel")}${field("phoneBride", "신부 연락처", "", "tel")}</div>
+            ${field("rsvp", "참석 여부 받을 링크", "https:// 구글 설문 등", "url")}
+            ${field("accountsGroom", "신랑측 계좌 (한 줄에 하나: 관계 | 은행 계좌번호 | 예금주)", "", "area")}
+            ${field("accountsBride", "신부측 계좌", "", "area")}
+          </section>
+          <section class="card preview"><h2>미리보기</h2><div id="invitePreview"></div></section>
+          <section class="card"><h2>배포</h2>
+            <p>완성본을 파일 하나로 받아요. 예식일과 이름은 홈에서 넣은 값을 써요.</p>
+            <button type="button" data-invite-export>청첩장 파일 받기</button>
+            <p class="hint">하객에게 링크로 보내려면 이 파일을 웹에 올려야 해요. 올리는 순간 이름·연락처·계좌가 링크를 아는 누구에게나 보여요.</p>
+          </section>`;
+      },
+      live() { return { invitePreview: Invite.body(inviteData(), photos()) }; },
+    },
+
     budget: {
       render() {
         const rows = budgetRows();
@@ -647,15 +739,19 @@
                 <td>${delButton("pay", p.id)}</td></tr>`).join("")}</tbody>
             </table></div>` : '<p class="empty">아직 결제 내역이 없어요.</p>'}
           </section>
-          <section class="card scroll"><h2>항목별 예산</h2><table>
-            <thead><tr><th>항목</th><th>예상</th><th>확정</th><th>낸 돈</th><th></th></tr></thead>
-            <tbody>${rows.map((r) => `<tr>
-              <th>${esc(r.name)}</th>
-              <td>${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상` })}</td>
-              <td>${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정`, placeholder: r.id === "b-trip" && tripBooked() ? `${tripBooked()}` : "" })}</td>
-              <td>${esc(won(paidFor(r.id)))}</td>
-              <td>${delButton("budget", r.id)}</td></tr>`).join("")}</tbody>
-          </table></section>
+          ${[["기본 항목", rows.filter((r) => !r.hidden)], ["놓치기 쉬운 추가 비용", rows.filter((r) => r.hidden)]].map(([title, group]) => `
+          <section class="card"><h2>${title}</h2>${group.map((r) => {
+            const off = skipped(r.id);
+            const paid = paidFor(r.id);
+            const note = [r.hint, paid ? `낸 돈 ${won(paid)}` : "", !off && costOf(r).from === "typical" ? "평균값을 임시로 더함" : ""].filter(Boolean).join(" · ");
+            return `<div class="cost ${off ? "off" : ""}">
+              <div class="name"><b>${esc(r.name)}</b>${note ? `<small>${esc(note)}</small>` : ""}</div>
+              ${off ? "" : `<label>예상${input("budget", r.id, "estimate", { kind: "number", label: `${r.name} 예상`, placeholder: r.typical ? `${r.typical}` : "" })}</label>
+              <label>확정${input("budget", r.id, "actual", { kind: "number", label: `${r.name} 확정`, placeholder: r.id === "b-trip" && tripBooked() ? `${tripBooked()}` : "" })}</label>`}
+              <label class="skip">${input("budget", r.id, "skip", { kind: "check", label: `${r.name} 해당 없음` })} 해당 없음</label>
+              ${r.custom ? delButton("budget", r.id) : ""}
+            </div>`;
+          }).join("")}</section>`).join("")}
           <form class="add" data-add="budget"><input name="name" required placeholder="새 예산 항목" aria-label="새 예산 항목"><button>추가</button></form>`;
       },
       live() {
@@ -667,7 +763,9 @@
             <div><small>총 예상 비용</small><b>${won(t.expected)}</b></div>
             <div><small>낸 돈</small><b>${won(t.paid)}</b></div>
             <div><small>앞으로 낼 돈</small><b>${won(Math.max(0, t.expected - t.paid))}</b></div>
-          </div>${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
+          </div><p class="hint">확정 ${won(t.actual)} · 예상 ${won(t.estimate)} · 평균값 추정 ${won(t.typical)}</p>
+          ${t.unknown ? `<p class="warn">금액을 아직 모르는 추가 비용 ${t.unknown}개가 있어요. 실제 총액은 이보다 커져요.</p>` : ""}
+          ${t.target ? `${bar((t.expected / t.target) * 100)}<p class="${over ? "warn" : "hint"}">${over
             ? `목표를 ${won(t.expected - t.target)} 넘었어요.` : `목표까지 ${won(t.target - t.expected)} 여유가 있어요.`}</p>` : ""}`,
           settle: `<div class="figures">
             <div><small>${esc(groom())} 낸 돈</small><b>${won(s.groomPaid)}</b></div>
@@ -922,6 +1020,8 @@
       write(el);
       if (el.type === "checkbox" || el.tagName === "SELECT") render();
       else pendingRender = true;
+    } else if (el.matches("[data-photos]")) {
+      addPhotos([...el.files]);
     } else if (el.matches("[data-import]") && el.files[0]) {
       el.files[0].text().then((text) => {
         const data = Store.clean(JSON.parse(text));
@@ -970,7 +1070,16 @@
   main.addEventListener("click", (e) => {
     const el = e.target.closest("button");
     if (!el) return;
-    if (el.matches("[data-del]")) {
+    if (el.dataset.photoDel) {
+      const list = photos();
+      list.splice(Number(el.dataset.photoDel), 1);
+      savePhotos(list);
+      render();
+    } else if (el.dataset.copy) {
+      navigator.clipboard.writeText(el.dataset.copy).then(() => { el.textContent = "복사됨"; });
+    } else if (el.matches("[data-invite-export]")) {
+      download("invitation.html", Invite.page(inviteData(), photos()), "text/html;charset=utf-8");
+    } else if (el.matches("[data-del]")) {
       // 두 번 눌러야 지워진다.
       if (!el.classList.contains("sure")) {
         el.classList.add("sure");
