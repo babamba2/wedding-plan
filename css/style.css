@@ -22,9 +22,6 @@
 }
 
 /* ---------- 테마 ---------- */
-:root[data-theme="bunny"] { --paper: #fffdf2; --ink: #33261a; --sub: #74634d; --line: rgba(51, 38, 26, .14); --soft: #fbf3d5;
-  --action: #33261a; --on-action: #fff6c7; --navbg: rgba(255, 253, 242, .88); --cloud: #ffe680; --blue: #8a5a00;
-  --peri: #fff0a8; --peri-ink: #4a3500; --butter: #ffe3c2; --butter-ink: #7a3a00; }
 :root[data-theme="rose"] { --paper: #fffafb; --ink: #3b1426; --sub: #7d5a6a; --line: rgba(59, 20, 38, .12); --soft: #fbeef2;
   --action: #8f1d4c; --navbg: rgba(255, 250, 251, .88); --cloud: #ffdce7; --blue: #a3285c;
   --peri: #ffdde6; --peri-ink: #5b0f2e; }
@@ -371,3 +368,27 @@ em.done, .agenda li.done .what { text-decoration: line-through; opacity: .5; }
 @media (prefers-reduced-motion: reduce) {
   main.enter > * { animation: none; }
 }
+
+/* ---------- 우사기 테마: 모눈 노트, 남색 글자, 얇은 테두리의 흰 카드, 색 동그라미 ---------- */
+:root[data-theme="bunny"] { --paper: #fffef9; --ink: #26324a; --sub: #5d6a82; --line: #d8e1ed; --soft: #f1f5fb; --action: #26324a;
+  --navbg: rgba(255, 254, 249, .88); --blue: #3b5b92; --red: #d9342b; --r-tile: 14px; }
+:root[data-theme="bunny"] body { background: var(--paper) linear-gradient(#e4ecf6 1px, transparent 1px) 0 0 / 22px 22px;
+  background-image: linear-gradient(#e4ecf6 1px, transparent 1px), linear-gradient(90deg, #e4ecf6 1px, transparent 1px); }
+:root[data-theme="bunny"] :is(.card, .grid .stat, .strip, .hero) { background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+:root[data-theme="bunny"] .hero { margin-bottom: 12px; padding-bottom: 14px; }
+:root[data-theme="bunny"] .strip { padding: 6px; }
+:root[data-theme="bunny"] .strip button { border-radius: 10px; }
+:root[data-theme="bunny"] .cloud { display: none; }
+:root[data-theme="bunny"] :is(button, .file, .day, input, select, textarea) { border-radius: 10px; }
+:root[data-theme="bunny"] input[type="checkbox"] { border-radius: 50%; }
+:root[data-theme="bunny"] input[type="checkbox"]:checked { background: var(--red); border-color: var(--red); }
+:root[data-theme="bunny"] :is(.urgent, .alert) { color: var(--ink); border-color: var(--line); }
+:root[data-theme="bunny"] :is(.urgent, .alert) h2 { color: var(--red); }
+:root[data-theme="bunny"] :is(.next li, .alert .agenda) { background: var(--soft); border-radius: 10px; }
+:root[data-theme="bunny"] .grid .stat { color: var(--ink); }
+:root[data-theme="bunny"] .stat h3::before { content: ""; display: block; width: 30px; height: 30px; margin-bottom: 8px; border-radius: 50%; background: #f7cd5d; }
+:root[data-theme="bunny"] .stat.t-check h3::before { background: #8fb8de; }
+:root[data-theme="bunny"] .stat.t-decide h3::before { background: #f2a7b5; }
+:root[data-theme="bunny"] .stat.t-guest h3::before { background: #b5d89a; }
+:root[data-theme="bunny"] .stat.t-trip h3::before { background: #adb4e8; }
+:root[data-theme="bunny"] .bar span { background: #f7cd5d; }

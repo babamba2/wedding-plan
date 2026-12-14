@@ -378,7 +378,7 @@
 
   const THEMES = [
     ["pastel", "파스텔", "#d9e4ff", "#ffe2f5", "#1b1b1b"],
-    ["bunny", "우사기", "#ffe680", "#fffdf2", "#33261a"],
+    ["bunny", "우사기", "#f7cd5d", "#fffef9", "#26324a"],
     ["rose", "로즈", "#ffdce7", "#fffafb", "#8f1d4c"],
     ["forest", "숲", "#dcebd2", "#fbfcf8", "#1f4a30"],
     ["night", "밤하늘", "#25315a", "#12141c", "#eef0f8"],
