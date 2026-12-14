@@ -378,13 +378,16 @@
 
   const THEMES = [
     ["pastel", "파스텔", "#d9e4ff", "#ffe2f5", "#1b1b1b"],
-    ["bunny", "노랑 토끼", "#ffe680", "#fffdf2", "#33261a"],
+    ["bunny", "우사기", "#ffe680", "#fffdf2", "#33261a"],
     ["rose", "로즈", "#ffdce7", "#fffafb", "#8f1d4c"],
     ["forest", "숲", "#dcebd2", "#fbfcf8", "#1f4a30"],
     ["night", "밤하늘", "#25315a", "#12141c", "#eef0f8"],
   ];
+  // 우사기 테마는 토큰을 넣은 기기에서만 고를 수 있다.
+  const themes = () => THEMES.filter(([id]) => id !== "bunny" || (local.token && local.repo));
+  const currentTheme = () => (themes().some(([id]) => id === local.theme) ? local.theme : "pastel");
   function applyTheme() {
-    document.documentElement.dataset.theme = local.theme || "pastel";
+    document.documentElement.dataset.theme = currentTheme();
     const paper = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
     document.querySelector('meta[name="theme-color"]').content = paper;
   }
@@ -932,7 +935,7 @@
         return `<header class="page"><h1>설정</h1></header>
           <section class="card"><h2>테마</h2>
             <p class="hint">이 기기에만 적용돼요. 신랑과 신부가 서로 다르게 골라도 돼요.</p>
-            <div class="themes">${THEMES.map(([id, name, ...colors]) => `<button type="button" data-theme-pick="${id}" class="${(local.theme || "pastel") === id ? "on" : ""}" aria-pressed="${(local.theme || "pastel") === id}">
+            <div class="themes">${themes().map(([id, name, ...colors]) => `<button type="button" data-theme-pick="${id}" class="${currentTheme() === id ? "on" : ""}" aria-pressed="${currentTheme() === id}">
               <i>${colors.map((c) => `<span style="background:${c}"></span>`).join("")}</i>${name}</button>`).join("")}</div>
           </section>
           <section class="card"><h2>둘이 함께 쓰기 (동기화)</h2>
@@ -1185,7 +1188,7 @@
     if (form.matches("[data-connect]")) {
       local.repo = values.repo.trim();
       local.token = values.token.trim() || local.token;
-      setTimeout(loadSticker);
+      setTimeout(() => { applyTheme(); render(); loadSticker(); });
       saveLocal();
       document.activeElement.blur();
       render();
@@ -1284,6 +1287,7 @@
       delete local.token;
       sticker = "";
       localStorage.removeItem(STICKER_KEY);
+      applyTheme();
       saveLocal();
       badge("이 기기에만 저장");
       render();
